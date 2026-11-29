@@ -4,6 +4,9 @@ import GeoCore
 
 /// A map that is open: where its cells come from, the area it covers and the credit it needs. A linked folder or
 /// file is held open (security-scoped access) until this is released.
+///
+/// `@unchecked Sendable`: every property is a `let` and the source is `Sendable`; the only state is the access to the linked URLs, which
+/// ends once, in `deinit`.
 public final class OpenedMap: @unchecked Sendable {
     /// The id of the map's ``MapItem``.
     public let id: String

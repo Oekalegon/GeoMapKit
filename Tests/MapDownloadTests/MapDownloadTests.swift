@@ -17,10 +17,12 @@ private struct FakeHostedCatalog: HostedMapCatalog {
 /// The network: "downloads" a store file.
 private struct FakeDownloader: Downloader {
     var data: Data
+    /// How many times the download reports progress.
+    var reports = 1
     func metadata(of url: URL, ifNoneMatch etag: String?) async throws -> RemoteMetadata { .info(RemoteFileInfo(size: Int64(data.count))) }
     func download(from url: URL, to file: URL, resumeFrom offset: Int64, ifRange etag: String?, progress: @Sendable (Int64) -> Void) async throws -> RemoteFileInfo {
         try data.write(to: file)
-        progress(Int64(data.count))
+        for step in 1...max(reports, 1) { progress(Int64(data.count) * Int64(step) / Int64(max(reports, 1))) }
         return RemoteFileInfo(size: Int64(data.count))
     }
 }
@@ -306,8 +308,131 @@ struct MapAreaTests {
 
     @Test("without a server address there is no hosted map, and nothing is asked")
     func noServer() async throws {
-        let catalog = URLSessionHostedMapCatalog(indexURL: nil)
+        let catalog = URLSessionHostedMapCatalog(indexURL: nil, userAgent: "test")
         let area = MapArea(name: "A", box: BoundingBox(south: 52.0, west: 5.0, north: 52.1, east: 5.1))
         #expect(try await catalog.map(covering: area) == nil)
+    }
+}
+
+
+@MainActor
+@Suite("MapDownloadModel edges")
+struct MapDownloadModelEdgeTests {
+    private let area = MapArea(name: "Vaduz", box: BoundingBox(south: 47.1, west: 9.5, north: 47.15, east: 9.56))
+
+    private func hosted(bytes: Int64? = nil) throws -> (HostedMap, Data) {
+        let file = try MapTestSupport.storeFile(in: try MapTestSupport.folder(), box: area.box)
+        let data = try Data(contentsOf: file)
+        return (HostedMap(id: "vaduz", name: "Vaduz", url: URL(string: "https://maps.example.org/vaduz.gmk")!, bytes: bytes ?? Int64(data.count), bounds: area.box), data)
+    }
+
+    private func model(
+        library: MapLibrary, hosted: FakeHostedCatalog = FakeHostedCatalog(), phone: FakePhoneBuilder = FakePhoneBuilder(), file: Data = Data(), reports: Int = 1
+    ) throws -> MapDownloadModel {
+        MapDownloadModel(
+            library: library, hosted: hosted, phone: phone, downloader: FakeDownloader(data: file, reports: reports),
+            builtDirectory: try MapTestSupport.folder())
+    }
+
+    private func finish(_ model: MapDownloadModel) async {
+        for _ in 0..<400 {
+            if case .running = model.state {} else { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test("progress that arrives after the end does not bring the running state back")
+    func lateProgress() async throws {
+        let (library, _) = try MapTestSupport.library()
+        let (map, data) = try hosted()
+        let model = try model(library: library, hosted: FakeHostedCatalog(result: .success(map)), file: data, reports: 5_000)
+        await model.prepare(area)
+        model.start()
+        await finish(model)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(model.state == .done(mapName: "Vaduz"))
+    }
+
+    @Test("a file that is not the size the index said is refused and nothing is added")
+    func incomplete() async throws {
+        let (library, _) = try MapTestSupport.library()
+        let (map, data) = try hosted(bytes: 999_999)
+        let model = try model(library: library, hosted: FakeHostedCatalog(result: .success(map)), file: data)
+        await model.prepare(area)
+        model.start()
+        await finish(model)
+        guard case .failed(let text) = model.state else { Issue.record("failed: \(model.state)"); return }
+        #expect(text.contains("did not arrive whole"))
+        #expect(library.maps.isEmpty)
+    }
+
+    @Test("a ready-made map that does not fit in the free space is refused before anything is downloaded")
+    func hostedSpace() async throws {
+        let (library, _) = try MapTestSupport.library()
+        let (map, data) = try hosted()
+        let roomy = MapDownloadPlan(area: area, source: .hosted(map), availableBytes: map.bytes + SourceManagerSpare.bytes)
+        let tight = MapDownloadPlan(area: area, source: .hosted(map), availableBytes: map.bytes)
+        let unknown = MapDownloadPlan(area: area, source: .hosted(map))
+        #expect(roomy.fits && !tight.fits && unknown.fits)
+        #expect(tight.availableBytes == map.bytes && unknown.availableBytes == nil)
+        // The plan the model makes has the free space of the library's volume.
+        let model = try model(library: library, hosted: FakeHostedCatalog(result: .success(map)), file: data)
+        await model.prepare(area)
+        guard case .ready(let plan) = model.state else { Issue.record("ready"); return }
+        #expect((plan.availableBytes ?? 0) > 0)
+    }
+
+    @Test("a second prepare while a download runs is ignored, and a server that fails is remembered")
+    func ignoredWhileRunning() async throws {
+        let (library, _) = try MapTestSupport.library()
+        let phone = FakePhoneBuilder(behaviour: .waitsForever)
+        let model = try model(library: library, hosted: FakeHostedCatalog(result: .failure(URLError(.notConnectedToInternet))), phone: phone)
+        await model.prepare(area)
+        #expect((model.hostedLookupError as? URLError)?.code == .notConnectedToInternet)
+        model.start()
+        for _ in 0..<200 where phone.buildCalls == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        await model.prepare(MapArea(name: "Elsewhere", box: BoundingBox(south: 10, west: 10, north: 10.1, east: 10.1)))
+        if case .running = model.state {} else { Issue.record("still running, was \(model.state)") }
+        model.cancel()
+        await finish(model)
+        model.reset()
+        #expect(model.state == .idle && model.hostedLookupError == nil)
+    }
+}
+
+/// The spare room `SourceManager` keeps, so the tests do not repeat the number.
+private enum SourceManagerSpare {
+    static let bytes: Int64 = 256 * 1024 * 1024
+}
+
+@Suite("Progress throttle and the hosted index rules")
+struct ThrottleAndIndexTests {
+    @Test("a progress value passes when it has moved enough, the first and the end always, and an unknown one once")
+    func throttle() {
+        let throttle = ProgressThrottle(step: 0.1)
+        #expect(throttle.shouldReport(0))
+        #expect(!throttle.shouldReport(0.05))
+        #expect(throttle.shouldReport(0.12))
+        #expect(!throttle.shouldReport(0.15))
+        #expect(throttle.shouldReport(0.5))
+        #expect(throttle.shouldReport(1))
+        let unknown = ProgressThrottle()
+        #expect(unknown.shouldReport(nil))
+        #expect(!unknown.shouldReport(nil))
+    }
+
+    @Test("an index with an address that is not https, a size of 0 or bounds that are not valid is refused as a whole")
+    func badEntries() {
+        func index(url: String = "https://maps.example.org/x.gmk", bytes: Int = 5, south: Double = 1) -> Data {
+            Data("""
+            {"formatVersion":1,"maps":[{"id":"x","name":"X","url":"\(url)","bytes":\(bytes),\
+            "bounds":{"south":\(south),"west":2,"north":3,"east":4}}]}
+            """.utf8)
+        }
+        #expect((try? HostedMapIndex.decode(index())) != nil)
+        #expect(throws: (any Error).self) { _ = try HostedMapIndex.decode(index(url: "http://maps.example.org/x.gmk")) }
+        #expect(throws: (any Error).self) { _ = try HostedMapIndex.decode(index(url: "file:///etc/passwd")) }
+        #expect(throws: (any Error).self) { _ = try HostedMapIndex.decode(index(bytes: 0)) }
+        #expect(throws: (any Error).self) { _ = try HostedMapIndex.decode(index(south: 9)) }
     }
 }

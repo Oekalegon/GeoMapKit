@@ -12,6 +12,8 @@ public enum MapDownloadError: Error, Equatable, LocalizedError {
     case notAMap(String)
     /// The build finished with nothing in it.
     case emptyResult
+    /// The file that arrived is not the size the server's index said it would be (the connection broke, or the index is out of date).
+    case incompleteDownload(name: String, expected: Int64, received: Int64)
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +25,7 @@ public enum MapDownloadError: Error, Equatable, LocalizedError {
                 + "\(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)) is free."
         case .notAMap(let name): "\(name) was downloaded but it is not a map."
         case .emptyResult: "The map came out empty. Try a bigger area."
+        case .incompleteDownload(let name, _, _): "\(name) did not arrive whole. Try again."
         }
     }
 }

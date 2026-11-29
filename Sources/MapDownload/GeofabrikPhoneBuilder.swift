@@ -3,7 +3,7 @@ import GeoCore
 import MapBuilder
 import Regions
 
-/// Builds a map on the phone with GeoMapKit: downloads the Geofabrik region files the area needs, then builds only the
+/// Builds a map on the phone: downloads the Geofabrik region files the area needs, then builds only the
 /// blocks of the area. The blocks are small (zoom 11, about 10 km), so a build holds a few tens of megabytes and not the gigabyte a
 /// block of the Mac's grid takes; the downloaded region files are removed afterwards, as the phone has little room to spare.
 public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
@@ -17,12 +17,14 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     private let userAgent: String
     private let removesSources: Bool
     private let staleAfter: TimeInterval
+    private let indexURL: URL
 
     /// What a plan found out, kept until the user starts it.
     private struct Prepared {
         var regions: [SourceRegion]
         var downloadPlan: DownloadPlan
     }
+    /// The plan that was made last: a user starts the latest one, so older plans are dropped and the memory is bounded.
     private var prepared: [UUID: Prepared] = [:]
 
     /// - Parameters:
@@ -31,10 +33,12 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     ///   - downloader: The network, or `nil` for `URLSession` with `userAgent`.
     ///   - removesSources: Whether the region files are deleted after a build. `false` for a folder the app doesn't own (a test, a shared cache).
     ///   - staleAfter: How old a held file may be, in seconds, before the server is asked if it has changed.
+    ///   - indexURL: The region index; Geofabrik's, unless a test serves its own.
     public init(
         cacheDirectory: URL, userAgent: String, downloader: (any Downloader)? = nil, removesSources: Bool = true,
-        staleAfter: TimeInterval = 30 * 24 * 3600
+        staleAfter: TimeInterval = 30 * 24 * 3600, indexURL: URL = GeofabrikCatalog.indexURL
     ) {
+        self.indexURL = indexURL
         self.cacheDirectory = cacheDirectory
         self.downloader = downloader ?? URLSessionDownloader(userAgent: userAgent)
         self.userAgent = userAgent
@@ -43,7 +47,7 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     }
 
     private var cache: SourceCache { SourceCache(directory: cacheDirectory, staleAfter: staleAfter) }
-    private var catalog: GeofabrikCatalog { GeofabrikCatalog(directory: cacheDirectory, downloader: downloader, staleAfter: staleAfter) }
+    private var catalog: GeofabrikCatalog { GeofabrikCatalog(directory: cacheDirectory, downloader: downloader, url: indexURL, staleAfter: staleAfter) }
 
     public func plan(for area: MapArea) async throws -> PhoneBuildPlan {
         guard area.fitsPhone else {
@@ -59,7 +63,7 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
         let plan = PhoneBuildPlan(
             regionNames: regions.map(\.name), downloadBytes: downloadPlan.hasUnknownSizes ? nil : downloadPlan.bytesToDownload,
             availableBytes: cache.availableBytes())
-        prepared[plan.id] = Prepared(regions: regions, downloadPlan: downloadPlan)
+        prepared = [plan.id: Prepared(regions: regions, downloadPlan: downloadPlan)]
         return plan
     }
 
@@ -69,8 +73,10 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
         progress(MapDownloadProgress(phase: .downloading, fraction: prepared.downloadPlan.needsDownload ? 0 : 1))
         // The region files, with the progress of the bytes of all of them together.
         let totals = ProgressTotals(plan: prepared.downloadPlan)
+        let throttle = ProgressThrottle()
         _ = try await SourceManager(cache: cache, downloader: downloader).fetch(prepared.downloadPlan) { region, bytes, _ in
-            progress(MapDownloadProgress(phase: .downloading, fraction: totals.fraction(region: region, bytes: bytes)))
+            let fraction = totals.fraction(region: region, bytes: bytes)
+            if throttle.shouldReport(fraction) { progress(MapDownloadProgress(phase: .downloading, fraction: fraction)) }
         }
         try Task.checkCancellation()
         try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -87,15 +93,15 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     }
 
     /// Adds up the bytes of several files as they arrive.
+    ///
+    /// `@unchecked Sendable`: the downloads of the files report from their own threads, and all state is behind `lock`.
     private final class ProgressTotals: @unchecked Sendable {
         private let lock = NSLock()
         private var held: [String: Int64] = [:]
         private let total: Int64
-        private let alreadyHeld: Int64
 
         init(plan: DownloadPlan) {
             total = plan.items.reduce(0) { $0 + ($1.action == .useCached ? 0 : ($1.size ?? 0)) }
-            alreadyHeld = 0
         }
 
         func fraction(region: String, bytes: Int64) -> Double? {

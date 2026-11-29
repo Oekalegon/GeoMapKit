@@ -2,6 +2,10 @@ import Foundation
 import GeoCore
 
 /// An area of the world a map is wanted for: round a position, or round a route.
+///
+/// Areas that cross the antimeridian or reach a pole are not supported (see ``BoundingBox``): ``around(_:radiusKilometres:name:)``
+/// returns `nil` for them and ``covering(_:marginKilometres:name:)`` limits the box to the Web Mercator range. Lengths in kilometres
+/// use 111.32 km a degree, a flat approximation that is good to a few tenths of a percent for the sizes a phone builds.
 public struct MapArea: Equatable, Sendable, Identifiable {
     /// What the map is called when it is added, for example "Utrecht" or the name of a route.
     public var name: String
@@ -11,7 +15,8 @@ public struct MapArea: Equatable, Sendable, Identifiable {
     public static let defaultRadiusKilometres = 10.0
     /// The room kept round a route, in kilometres, so someone who goes a little off the course still has a map.
     public static let routeMarginKilometres = 2.0
-    /// The longest side of an area that is built on the phone, in kilometres. A bigger one needs a ready-made map.
+    /// The longest side of an area that is built on the phone, in kilometres. A bigger one needs a ready-made map. Measured, a build takes
+    /// minutes a block (question 66 of the architecture document), so this is a limit of what is possible and not of what is pleasant.
     public static let maximumSideKilometres = 120.0
 
     public init(name: String, box: BoundingBox) {

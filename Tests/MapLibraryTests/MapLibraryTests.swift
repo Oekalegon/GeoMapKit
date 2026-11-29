@@ -1,3 +1,4 @@
+import FeatureStore
 import Foundation
 import Testing
 import GeoCore
@@ -117,5 +118,47 @@ struct MapLibraryTests {
         let opened = try library.open(try #require(library.selectedMap))
         #expect(opened.id == "vaduz.gmk")
         #expect(opened.bounds == MapTestSupport.area)
+    }
+
+    @Test("deleting with files removes a built map's folder only inside the folder the app owns")
+    func deleteWithFiles() throws {
+        let (library, _) = try MapTestSupport.library()
+        let owned = try MapTestSupport.folder()
+        let elsewhere = try MapTestSupport.folder()
+        func blocks(in parent: URL, named name: String) throws -> URL {
+            let folder = parent.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = try MapTestSupport.storeFile(in: folder)
+            let manifest = StoreManifest(
+                formatVersion: try FeatureStoreFile(contentsOf: file).formatVersion, classifierVersion: 0, storageZoom: 13, blockZoom: 11,
+                bands: [.mid, .detail], profile: "full", attribution: "© OpenStreetMap contributors, ODbL",
+                blocks: [StoreManifest.Block(x: 1, y: 1, file: "vaduz.gmk", bytes: 1, builtAt: Date())])
+            try manifest.jsonData().write(to: folder.appendingPathComponent("manifest.json"))
+            return folder
+        }
+        let inside = try blocks(in: owned, named: "Built map")
+        let outside = try blocks(in: elsewhere, named: "Linked map")
+        let result = library.add([inside, outside])
+        #expect(result.errors.isEmpty && library.maps.count == 2)
+        let builtItem = try #require(library.maps.first { $0.name == "Built map" })
+        let linkedItem = try #require(library.maps.first { $0.name == "Linked map" })
+        try library.delete(linkedItem, deletingFilesIn: owned)
+        #expect(FileManager.default.fileExists(atPath: outside.path), "a folder the app does not own is never deleted")
+        #expect(library.maps.map(\.name) == ["Built map"])
+        try library.delete(builtItem, deletingFilesIn: owned)
+        #expect(!FileManager.default.fileExists(atPath: inside.path) && library.maps.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: owned.path), "the owned folder itself stays")
+        // A copied file is just removed.
+        library.add([try MapTestSupport.storeFile(in: try MapTestSupport.folder())])
+        try library.delete(try #require(library.maps.first), deletingFilesIn: owned)
+        #expect(library.maps.isEmpty)
+    }
+
+    @Test("a name becomes a file name")
+    func safeName() {
+        #expect(MapLibrary.safeName("Utrecht") == "Utrecht")
+        #expect(MapLibrary.safeName("a/b:c") == "a-b-c")
+        #expect(MapLibrary.safeName("  ") == "Map" && MapLibrary.safeName(".hidden") == "Map" && MapLibrary.safeName("") == "Map")
+        #expect(MapLibrary.safeName(String(repeating: "x", count: 300)).count == 100)
     }
 }

@@ -9,7 +9,9 @@ import Foundation
 /// ```
 ///
 /// `bytes` is the size of the file, `bounds` the area it covers (degrees) and `builtAt` an ISO 8601 date (optional). A file with another
-/// `formatVersion` is refused, so a later layout can't be read as this one.
+/// `formatVersion` is refused, so a later layout can't be read as this one. Every `url` must be `https` (so an index cannot point a
+/// download at a local file or at a connection that can be altered on the way), every `bytes` above 0 and every `bounds` valid; an index
+/// with an entry that is not is refused as a whole, as the region index is.
 public struct HostedMapIndex: Codable, Equatable, Sendable {
     /// The layout of the index this code reads.
     public static let supportedFormatVersion = 1
@@ -28,13 +30,24 @@ public struct HostedMapIndex: Codable, Equatable, Sendable {
 
     /// Reads an index.
     ///
-    /// - Throws: A `DecodingError` for JSON that is not an index, or one with another ``formatVersion``.
+    /// - Throws: A `DecodingError` for JSON that is not an index, one with another ``formatVersion``, or an entry that breaks the rules above.
     public static func decode(_ data: Data) throws -> HostedMapIndex {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let index = try decoder.decode(HostedMapIndex.self, from: data)
         guard index.formatVersion == supportedFormatVersion else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "format version \(index.formatVersion)"))
+        }
+        for map in index.maps {
+            guard map.url.scheme?.lowercased() == "https", map.url.host != nil else {
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\(map.id): the address is not an https URL"))
+            }
+            guard map.bytes > 0 else {
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\(map.id): the size is not above 0"))
+            }
+            guard map.bounds.isValid else {
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\(map.id): the bounds are not valid"))
+            }
         }
         return index
     }

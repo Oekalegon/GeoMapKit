@@ -110,7 +110,13 @@ public final class MapLibrary {
         let base = url.deletingPathExtension().lastPathComponent
         if size > copyLimit { return try writeLink(to: url, kind: .file, name: base) }
         let target = uniqueURL(name: base, ext: "gmk")
-        try FileManager.default.copyItem(at: url, to: target)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            // A copy that stopped half way is no map.
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
         return target.lastPathComponent
     }
 
@@ -158,8 +164,11 @@ public final class MapLibrary {
         }
     }
 
-    /// A name that can be a file name.
-    static func safeName(_ name: String) -> String {
+    /// A name that can be a file name: no slash or colon, not empty or starting with a dot, at most 100 characters (`"Map"` when nothing
+    /// is left).
+    ///
+    /// - Parameter name: What the map is called.
+    public static func safeName(_ name: String) -> String {
         let cleaned = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty || cleaned.hasPrefix(".") ? "Map" : String(cleaned.prefix(100))
     }
@@ -170,6 +179,26 @@ public final class MapLibrary {
     public func delete(_ map: MapItem) throws {
         try FileManager.default.removeItem(at: url(of: map))
         reload()
+    }
+
+    /// Removes a map and, when its files are in a folder the app owns, the files too.
+    ///
+    /// A map that was built by the app is a link to a folder in the app's own storage; removing only the link would leave gigabytes
+    /// behind. The files go first, then the library entry, so a map whose files can't be deleted stays. Files outside `ownedRoot` (a folder
+    /// the user linked, a command-line build) are never deleted, and neither is `ownedRoot` itself; the path is compared after links are
+    /// resolved.
+    ///
+    /// - Parameters:
+    ///   - map: The map.
+    ///   - ownedRoot: The folder the app keeps the maps it built in.
+    /// - Throws: A file error from deleting the files or the entry.
+    public func delete(_ map: MapItem, deletingFilesIn ownedRoot: URL) throws {
+        if map.kind != .file, let target = resolve(map) {
+            let root = ownedRoot.standardizedFileURL.resolvingSymlinksInPath().path
+            let path = target.standardizedFileURL.resolvingSymlinksInPath().path
+            if path.hasPrefix(root + "/") { try FileManager.default.removeItem(at: target) }
+        }
+        try delete(map)
     }
 
     // MARK: Opening
