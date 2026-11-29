@@ -17,7 +17,7 @@ open Apps/GeoMapKitDemo.xcodeproj
 Choose the scheme `GeoMapKitDemo` and an iPhone simulator, or "My Mac", and run. The simulators and the Mac run without a team. For a device, set
 `DEVELOPMENT_TEAM` (and, if you want, `APP_BUNDLE_PREFIX`) in `Apps/Config.xcconfig`.
 
-The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). The generated project is
+The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`; CI uses the release named in `.github/workflows/swift.yml`, 2.46.0 now, and a different release writes the project a little differently). The generated project is
 committed so that it opens at once; after a change in `project.yml` run `xcodegen` in this folder and commit the result. The apps use the package one
 level up (`..`), so a change in the kit is in the app at the next build.
 

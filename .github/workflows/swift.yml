@@ -43,8 +43,17 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    # A fixed release, not `brew install xcodegen`: every XcodeGen release writes the project a little differently (2.48.0 adds
+    # buildArchitectures to the schemes and moves LastUpgradeCheck), so the latest one made the check below fail on every branch with no
+    # change to the project. To move to a newer release, change the version here, run that release in Apps/ and commit the result.
     - name: Install XcodeGen
-      run: brew install xcodegen
+      env:
+        XCODEGEN_VERSION: 2.46.0
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+        unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
 
     # The project in Apps/ is generated from project.yml and committed: they must agree.
     - name: The committed project is what project.yml generates
