@@ -2,6 +2,9 @@
 name: GeoMapKitDemo
 
 options:
+  # Pinned: XcodeGen's default moves with each release (2.46.0 writes LastUpgradeCheck 1430, 2.48.0 writes 1600), and CI installs the
+  # latest XcodeGen, so an unpinned project would differ from the committed one whenever a new version comes out.
+  xcodeVersion: "14.3"
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
