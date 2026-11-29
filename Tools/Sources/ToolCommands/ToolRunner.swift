@@ -303,7 +303,7 @@ public enum ToolRunner {
             inspectedClass: className, topTags: ranked(tagCounts), topKeys: ranked(keyCounts))
     }
 
-    private static func checkWritable(_ output: URL) throws {
+    static func checkWritable(_ output: URL) throws {
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: output.path, isDirectory: &isDirectory), isDirectory.boolValue {
             throw ToolError("Output path is a directory: \(output.path)")

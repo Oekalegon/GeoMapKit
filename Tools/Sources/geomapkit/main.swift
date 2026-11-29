@@ -129,6 +129,15 @@ GeoMapKit tools
       --inner N leaves out the cells within N cells of the edge of the first
       store (try 10), and says how many.
 
+  geomapkit world-overview --input <folder> --output <file.gmk> [--scale 110m|50m|10m] [--storage-zoom 5] [--top-zoom 7]
+      Make a small map of the whole world from Natural Earth GeoJSON files (public
+      domain, github.com/nvkelso/natural-earth-vector, folder geojson): the folder
+      needs ne_<scale>_ocean.geojson, and uses coastline, lakes, rivers_lake_centerlines,
+      admin_0_boundary_lines_land and populated_places_simple when they are there. One
+      store file in the normal format (sea, coast, lakes, rivers, borders, places),
+      for MapView up to about zoom 6 to 8. --storage-zoom is the zoom of the cells (1 to 8),
+      --top-zoom the zoom the lines are simplified for.
+
   geomapkit render <file.gmk | manifest.json> --center lat,lon --zoom Z --output <file.png> [--bearing DEGREES]
                    [--size WxH] [--scale S] [--style standard|watch|file.json]
                    [--attribution full|compact|none]
@@ -410,6 +419,20 @@ do {
             try BuildSources(builtAt: Date(), area: report.cut.area, sources: cached.records).write(besides: URL(fileURLWithPath: output))
             print("Sources recorded in \(BuildSources.url(forStore: URL(fileURLWithPath: output)).lastPathComponent) (\(cached.records.map(\.regionID).joined(separator: ", "))).")
         }
+    case "world-overview":
+        let parsed = try CommandLineArguments(rest, knownOptions: ["input", "output", "scale", "storage-zoom", "top-zoom"])
+        guard let input = parsed.value(for: "input"), let output = parsed.value(for: "output") else {
+            throw ToolError("world-overview needs --input <folder> and --output <file.gmk>")
+        }
+        var scale = NaturalEarthScale.m50
+        if let text = parsed.value(for: "scale") {
+            guard let value = NaturalEarthScale(rawValue: text) else { throw ToolError("--scale expects 110m, 50m or 10m") }
+            scale = value
+        }
+        let builder = WorldOverviewBuilder(
+            scale: scale, storageZoom: try wholeNumberOption(parsed, "storage-zoom", WorldOverviewBuilder.defaultStorageZoom, in: 1...8),
+            topZoom: try wholeNumberOption(parsed, "top-zoom", WorldOverviewBuilder.defaultTopZoom, in: 1...12))
+        print(ToolRunner.text(for: try ToolRunner.worldOverview(input: URL(fileURLWithPath: input), output: URL(fileURLWithPath: output), builder: builder)))
     case "render":
         let parsed = try CommandLineArguments(rest, knownOptions: ["center", "zoom", "output", "size", "scale", "style", "attribution", "bearing"])
         guard let path = parsed.positional.first else { throw ToolError("render needs a store file") }

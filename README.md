@@ -39,6 +39,19 @@ swift run --package-path Tools -c release geomapkit cut region.osm.pbf --center 
 
 `cut` prints the time per pass, peak memory (heap footprint and resident) and what the extract contains. `track info file.gpx` says what a GPX file holds and whether each track is an activity (points with times, in order). `border-scan` checks that the borders between countries survive the build (`geomapkit border-scan region.osm.pbf --bbox S,W,N,E`): it lists the ways of national border relations that are not stored as a border, and exits with 1 if there are any with no reason; run it on an area with land, river and sea borders after changing the border rules. The commands live in the `ToolCommands` library and return reports, so they are tested; the `geomapkit` executable only parses arguments and prints.
 
+### The world overview
+
+`world-overview` makes a small map of the whole world (about 1.5 MB, one ordinary store file, for views from the whole world to about zoom 6 or 7) from Natural Earth GeoJSON, so an app can show where on the earth a region lies before it has any detailed map. It is made once and shipped with the app or fetched:
+
+```bash
+# the files come from github.com/nvkelso/natural-earth-vector (tag v5.1.2), folder geojson; keep them out of git
+for f in ocean coastline lakes rivers_lake_centerlines admin_0_boundary_lines_land populated_places_simple; do
+  curl -sfLO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_$f.geojson; done
+swift run --package-path Tools -c release geomapkit world-overview --input <folder> --output world.gmk
+```
+
+The file opens like any map (`MapView`, the map library) and the standard style draws it. See question 67 in `docs/design/architecture.md` for the choices and the measured sizes.
+
 ## Build and test
 
 ```bash
@@ -53,3 +66,5 @@ Git Flow: feature branches come from `develop` and merge into `develop` by pull 
 ## Data
 
 Map data is derived from OpenStreetMap, © OpenStreetMap contributors, available under the ODbL.
+
+The world overview (`geomapkit world-overview`) is made from [Natural Earth](https://www.naturalearthdata.com) data, version 5.1.2 of [nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), which is in the public domain (no permission or credit is needed; the file carries "Made with Natural Earth, public domain" as its attribution anyway).
