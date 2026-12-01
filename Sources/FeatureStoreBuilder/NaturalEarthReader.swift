@@ -4,12 +4,19 @@ import Foundation
 /// Reads the GeoJSON files of Natural Earth.
 ///
 /// Only what the overview needs is read: points, lines and polygons (and their multi forms), the name, and the population of a place.
-/// Latitudes are limited to the Web Mercator range, because the cells of the store end there (Natural Earth goes to the poles).
+/// A feature with no geometry, an empty `MultiPoint` or a geometry of another type (a `GeometryCollection`) is skipped and counted. A
+/// `MultiPoint` is read as its first position. Latitudes are limited to the Web Mercator range, because the cells of the store end there (Natural Earth goes to the poles).
 enum NaturalEarthReader {
     /// The highest latitude of the Web Mercator grid, in 1e-7 degrees.
     static let maximumLatitude: Int32 = 850_511_287
 
     static func read(_ data: Data, fileName: String) throws -> [NaturalEarthFeature] {
+        var skipped = 0
+        return try read(data, fileName: fileName, skipped: &skipped)
+    }
+
+    /// Reads the features of a file; `skipped` counts those that were left out (see the type).
+    static func read(_ data: Data, fileName: String, skipped: inout Int) throws -> [NaturalEarthFeature] {
         func invalid(_ reason: String) -> WorldOverviewError { .invalidFile(name: fileName, reason: reason) }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let features = root["features"] as? [[String: Any]]
         else { throw invalid("no list of features") }
@@ -17,20 +24,28 @@ enum NaturalEarthReader {
         for feature in features {
             guard let geometry = feature["geometry"] as? [String: Any], let type = geometry["type"] as? String,
                 let coordinates = geometry["coordinates"]
-            else { continue }
+            else {
+                skipped += 1
+                continue
+            }
             let properties = feature["properties"] as? [String: Any] ?? [:]
             let shape: NaturalEarthFeature.Shape
             switch type {
             case "Point": shape = .point(try point(coordinates, invalid))
             case "MultiPoint":
-                guard let first = (coordinates as? [Any])?.first else { continue }
+                guard let first = (coordinates as? [Any])?.first else {
+                    skipped += 1
+                    continue
+                }
                 shape = .point(try point(first, invalid))
             case "LineString": shape = .lines([try line(coordinates, invalid)])
             case "MultiLineString": shape = .lines(try list(coordinates, invalid).map { try line($0, invalid) })
             case "Polygon": shape = .polygons([try list(coordinates, invalid).map { try line($0, invalid) }])
             case "MultiPolygon":
                 shape = .polygons(try list(coordinates, invalid).map { polygon in try list(polygon, invalid).map { try line($0, invalid) } })
-            default: continue
+            default:
+                skipped += 1
+                continue
             }
             let name = (properties["name"] ?? properties["NAME"]) as? String
             result.append(

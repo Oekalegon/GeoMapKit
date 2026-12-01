@@ -1,7 +1,7 @@
-import ToolSupport
 import FeatureStore
 import FeatureStoreBuilder
 import Foundation
+import ToolSupport
 
 extension ToolRunner {
     /// Builds the world overview from the Natural Earth files in a folder, verifies it and writes it.
@@ -11,7 +11,7 @@ extension ToolRunner {
     ///   - output: Where to write the store file. The write is atomic and the file is verified before it replaces anything.
     ///   - builder: The scale, the cell zoom and the simplification zoom.
     /// - Returns: What was read and written.
-    /// - Throws: ``ToolError`` for a missing input folder or an unwritable output path, `WorldOverviewError`, or whatever
+    /// - Throws: `ToolError` for a missing input folder or an unwritable output path, `WorldOverviewError`, or whatever
     ///   `FeatureStoreFile.verify()` throws.
     public static func worldOverview(input: URL, output: URL, builder: WorldOverviewBuilder = WorldOverviewBuilder()) throws -> WorldOverviewReport {
         var isDirectory: ObjCBool = false
@@ -35,6 +35,7 @@ extension ToolRunner {
         var lines = ["World overview: \(report.bytes) bytes, \(report.cells) cells, \(report.pieces) pieces, \(report.vertices) vertices"]
         for (name, count) in report.featuresRead.sorted(by: { $0.key < $1.key }) { lines.append("  read \(count) features from \(name)") }
         for (name, count) in report.piecesByClass.sorted(by: { $0.key < $1.key }) { lines.append("  \(name): \(count) pieces") }
+        if report.featuresSkipped > 0 { lines.append("  \(report.featuresSkipped) features skipped (no geometry, or a type that is not read)") }
         for name in report.missingFiles { lines.append("  not found, left out: \(name)") }
         return lines.joined(separator: "\n")
     }

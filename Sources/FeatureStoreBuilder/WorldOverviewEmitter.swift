@@ -49,10 +49,11 @@ struct WorldOverviewEmitter {
                 try emitLines(lines, class: featureClass, objectType: objectType, id: id, nameID: nameID)
             case .polygons(let polygons) where kind == .area:
                 for (number, polygon) in polygons.enumerated() {
-                    try emitPolygon(polygon, class: featureClass, objectType: objectType, id: id * 100 + Int64(number), nameID: nameID)
-                    // The outline of a lake is a line of its own, as in the blocks (`waterEdge`).
+                    // The part number is added to the ID, so a feature has up to 100 parts before IDs meet those of the next.
+                    let kept = try emitPolygon(polygon, class: featureClass, objectType: objectType, id: id * 100 + Int64(number), nameID: nameID)
+                    // The outline of a lake is a line of its own, as in the blocks (`waterEdge`). A ring too small to fill has none either.
                     if layer == .lakes {
-                        try emitLines(polygon, class: .waterEdge, objectType: objectType, id: id * 100 + Int64(number), nameID: nameID)
+                        try emitLines(kept, class: .waterEdge, objectType: objectType, id: id * 100 + Int64(number), nameID: nameID)
                     }
                 }
             default: continue
@@ -84,12 +85,16 @@ struct WorldOverviewEmitter {
         }
     }
 
+    /// Writes the fill of a polygon and returns the rings that were big enough to keep, each closed.
+    @discardableResult
     private mutating func emitPolygon(
         _ rings: [[PackedPoint]], class featureClass: FeatureClass, objectType: StoredObjectType, id: Int64, nameID: UInt32?
-    ) throws {
+    ) throws -> [[PackedPoint]] {
         var partsByCell: [TileID: [GeometryPart]] = [:]
+        var kept: [[PackedPoint]] = []
         for ring in rings {
             guard let simplified = GeometrySimplifier.simplify(ring: ring, tolerance: tolerance) else { continue }
+            kept.append(simplified + [simplified[0]])
             for (cell, piece) in CellSplitter.split(ring: simplified, zoom: storageZoom) { partsByCell[cell, default: []].append(piece.part) }
         }
         for cell in partsByCell.keys.sorted(by: { ($0.y, $0.x) < ($1.y, $1.x) }) {
@@ -99,6 +104,7 @@ struct WorldOverviewEmitter {
                     classID: featureClass.rawValue, kind: .area, objectType: objectType, objectID: id, nameID: nameID, parts: parts),
                 cell: cell, class: featureClass)
         }
+        return kept
     }
 
     private mutating func add(_ feature: StoredFeature, cell: TileID, class featureClass: FeatureClass) throws {

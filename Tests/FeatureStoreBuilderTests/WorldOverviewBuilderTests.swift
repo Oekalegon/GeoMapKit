@@ -159,4 +159,52 @@ struct WorldOverviewBuilderTests {
         #expect(WorldOverviewBuilder(storageZoom: 20).storageZoom == 8)
         #expect(WorldOverviewBuilder(topZoom: 99).topZoom == 12)
     }
+
+    @Test("Features without a usable geometry are skipped and counted; a MultiPoint is read as its first position")
+    func skipped() throws {
+        let text = """
+            {"type":"FeatureCollection","features":[
+            {"type":"Feature","properties":{},"geometry":null},
+            {"type":"Feature","properties":{},"geometry":{"type":"GeometryCollection","coordinates":[]}},
+            {"type":"Feature","properties":{},"geometry":{"type":"MultiPoint","coordinates":[]}},
+            {"type":"Feature","properties":{"name":"A"},"geometry":{"type":"MultiPoint","coordinates":[[1,2],[3,4]]}}]}
+            """
+        var skipped = 0
+        let features = try NaturalEarthReader.read(Data(text.utf8), fileName: "x", skipped: &skipped)
+        #expect(skipped == 3)
+        #expect(features.count == 1)
+        guard case .point(let point) = features[0].shape else { Issue.record("not a point"); return }
+        #expect(point == PackedPoint(longitude: 10_000_000, latitude: 20_000_000))
+    }
+
+    @Test("Lines on the antimeridian build and stay at 180 degrees")
+    func antimeridian() throws {
+        let line = #"{"features":[{"geometry":{"type":"LineString","coordinates":[[180,-20],[180,0],[180,20]]}}]}"#
+        let input = try folder(["ocean": Self.ocean, "coastline": line])
+        let result = try WorldOverviewBuilder(storageZoom: 3).build(fromFolder: input)
+        let file = try FeatureStoreFile(data: result.data)
+        try file.verify()
+        let longitudes = try features(file, class: .coastline).flatMap { $0.parts.flatMap(\.points) }.map(\.longitude)
+        #expect(!longitudes.isEmpty)
+        #expect(longitudes.allSatisfy { $0 == 1_800_000_000 })
+    }
+
+    @Test("A higher top zoom keeps more vertices of a dense line")
+    func simplification() throws {
+        let points = (0...200).map { "[\(Double($0) * 0.1), \(sin(Double($0) / 5) * 0.05)]" }.joined(separator: ",")
+        let line = #"{"features":[{"geometry":{"type":"LineString","coordinates":[\#(points)]}}]}"#
+        let input = try folder(["ocean": Self.ocean, "coastline": line])
+        let coarse = try WorldOverviewBuilder(storageZoom: 3, topZoom: 3).build(fromFolder: input).report.vertices
+        let fine = try WorldOverviewBuilder(storageZoom: 3, topZoom: 10).build(fromFolder: input).report.vertices
+        #expect(coarse < fine)
+    }
+
+    @Test("A lake too small to fill has no outline either")
+    func tinyLake() throws {
+        let tiny = #"{"features":[{"geometry":{"type":"Polygon","coordinates":[[[15,15],[15,15.0001],[15.0001,15.0001],[15,15]]]}}]}"#
+        let input = try folder(["ocean": Self.ocean, "lakes": tiny])
+        let file = try FeatureStoreFile(data: try WorldOverviewBuilder().build(fromFolder: input).data)
+        #expect(try features(file, class: .waterArea).isEmpty)
+        #expect(try features(file, class: .waterEdge).isEmpty)
+    }
 }
