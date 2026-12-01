@@ -2,6 +2,8 @@
 public struct WorldOverviewReport: Sendable, Equatable {
     /// The number of features read from each layer that was found, by file name.
     public var featuresRead: [String: Int] = [:]
+    /// The number of features left out because they have no geometry or a geometry of a type that is not read.
+    public var featuresSkipped = 0
     /// The layers that were not in the input folder (everything but the ocean is optional).
     public var missingFiles: [String] = []
     /// The number of cells with at least one feature.

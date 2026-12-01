@@ -5,7 +5,7 @@ import GeoCore
 /// Makes a small map of the whole world from Natural Earth data (question 67).
 ///
 /// The overview is one store file in the normal format, with one band (the overview band) and cells of a coarse storage zoom, so
-/// ``FeatureStoreFile``, `MapView` and the map library open it like any other map. It holds the sea (as one area with the land cut
+/// `FeatureStoreFile`, `MapView` and the map library open it like any other map. It holds the sea (as one area with the land cut
 /// out), the coast, lakes, rivers, the borders of countries and the larger places with their population, all in the classes the
 /// standard style already draws. Nothing is made up: the file shows what Natural Earth has, simplified to half a pixel at ``topZoom``,
 /// and the coarser the scale the sooner the lines look angular when zoomed in.
@@ -49,6 +49,8 @@ public struct WorldOverviewBuilder: Sendable {
     /// - Parameter folder: The folder with the GeoJSON files (`ne_50m_ocean.geojson` and so on). Only the ocean is required.
     /// - Returns: The file and a report.
     /// - Throws: ``WorldOverviewError`` if the ocean is missing or a file cannot be read.
+    ///
+    /// The whole of each file is read as JSON, so the 10m files (tens of MB each) need several times their size in memory.
     public func build(fromFolder folder: URL) throws -> WorldOverviewResult {
         var layers: [NaturalEarthLayer: [NaturalEarthFeature]] = [:]
         var report = WorldOverviewReport()
@@ -60,7 +62,7 @@ public struct WorldOverviewBuilder: Sendable {
                 report.missingFiles.append(name)
                 continue
             }
-            let features = try NaturalEarthReader.read(try Data(contentsOf: url), fileName: name)
+            let features = try NaturalEarthReader.read(try Data(contentsOf: url), fileName: name, skipped: &report.featuresSkipped)
             report.featuresRead[name] = features.count
             layers[layer] = features
         }
