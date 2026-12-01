@@ -41,11 +41,11 @@ swift run --package-path Tools -c release geomapkit cut region.osm.pbf --center 
 
 ### The world overview
 
-`world-overview` makes a small map of the whole world (about 1.5 MB, one ordinary store file, for views from the whole world to about zoom 6 or 7) from Natural Earth GeoJSON, so an app can show where on the earth a region lies before it has any detailed map. It is made once and shipped with the app or fetched:
+`world-overview` makes a small map of the whole world (about 1.5 MB, with the names of countries, one ordinary store file, for views from the whole world to about zoom 6 or 7) from Natural Earth GeoJSON, so an app can show where on the earth a region lies before it has any detailed map. It is made once and shipped with the app or fetched:
 
 ```bash
 # the files come from github.com/nvkelso/natural-earth-vector (tag v5.1.2), folder geojson; keep them out of git
-for f in ocean coastline lakes rivers_lake_centerlines admin_0_boundary_lines_land populated_places_simple; do
+for f in ocean coastline lakes rivers_lake_centerlines admin_0_boundary_lines_land populated_places_simple admin_0_countries; do
   curl -sfLO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_$f.geojson; done
 swift run --package-path Tools -c release geomapkit world-overview --input <folder> --output world.gmk
 ```

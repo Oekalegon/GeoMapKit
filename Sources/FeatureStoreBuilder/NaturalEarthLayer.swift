@@ -12,6 +12,8 @@ enum NaturalEarthLayer: CaseIterable {
     case borders
     /// Cities and towns, as points with a population.
     case places
+    /// The names of countries, at their label points (the polygons are not read).
+    case countries
 
     /// The file name of the layer at a scale, as it is in the `geojson` folder of `nvkelso/natural-earth-vector`.
     func fileName(scale: NaturalEarthScale) -> String {
@@ -23,6 +25,7 @@ enum NaturalEarthLayer: CaseIterable {
         case .rivers: theme = "rivers_lake_centerlines"
         case .borders: theme = "admin_0_boundary_lines_land"
         case .places: theme = "populated_places_simple"
+        case .countries: theme = "admin_0_countries"
         }
         return "ne_\(scale.rawValue)_\(theme).geojson"
     }

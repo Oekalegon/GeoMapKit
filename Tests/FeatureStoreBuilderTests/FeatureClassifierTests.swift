@@ -177,8 +177,8 @@ struct FeatureClassifierTests {
     func allClassesCovered() {
         // `sea` is made by the builder from the coastlines; no tags give it. The outline of a water area, and the sea part of a
         // park border, are made by the builder from the geometry, `roadArea` from a road that is an area, and `riverName` from the stretches of
-        // a named river that lie in its own area.
-        let produced = Set(Self.table.map(\.featureClass)).union([.sea, .roadArea, .waterEdge, .parkBorderSea, .riverName])
+        // a named river that lie in its own area; `countryName` by the world overview, from Natural Earth.
+        let produced = Set(Self.table.map(\.featureClass)).union([.sea, .roadArea, .waterEdge, .parkBorderSea, .riverName, .countryName])
         #expect(produced == Set(FeatureClass.allCases))
         #expect(Set(FeatureClass.allCases.map(\.rawValue)).count == FeatureClass.allCases.count)
     }
@@ -416,7 +416,9 @@ struct FeatureClassifierTests {
         #expect(FeatureClass.peak.rawValue == 12 && FeatureClass.boundary.rawValue == 16 && FeatureClass.other.rawValue == 0)
         #expect(FeatureClass.militaryArea.rawValue == 36 && FeatureClass.glacier.rawValue == 37)
         #expect(FeatureClass.bareGround.rawValue == 38 && FeatureClass.wetland.rawValue == 39)
-        #expect(FeatureClass.sand.rawValue == 40 && FeatureClass.landUse.rawValue == 41 && FeatureClass.riverName.rawValue == 42 && FeatureClass.allCases.count == 43)
+        #expect(FeatureClass.sand.rawValue == 40 && FeatureClass.landUse.rawValue == 41 && FeatureClass.riverName.rawValue == 42 && FeatureClass.allCases.count == 44)
+        // `countryName` (43) is made by the world overview only, no rule gives it, so the table keeps its version and old maps stay valid.
+        #expect(FeatureClass.countryName.rawValue == 43)
         // The subclass numbers of the values that moved out of landcover (rule table 18) are fixed by this table.
         #expect(classify(["natural": "scree"], .closedWay).subclass == 2 && classify(["natural": "rock"], .closedWay).subclass == 6)
         #expect(classify(["natural": "beach"], .closedWay).subclass == 2 && classify(["natural": "wetland"], .closedWay).subclass == 1)

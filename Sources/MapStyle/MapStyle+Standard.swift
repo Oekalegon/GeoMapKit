@@ -42,6 +42,13 @@ extension MapStyle {
             .riverName: ClassStyle(
                 label: LabelStyle(size: ZoomValue((10, 10), (14, 12)), color: MapColor(hex: 0x2F6F9F), priority: 21, visibleZoom: 10...24),
                 visibleZoom: 9...24, layer: 22),
+            // The names of countries on the world overview: from the whole world to zoom 6, the larger first (the subclass is the label rank of
+            // Natural Earth, then the population), in grey so that the names of cities stay the stronger ones.
+            .countryName: ClassStyle(
+                label: LabelStyle(
+                    size: ZoomValue((1, 9), (4, 12), (6, 14)), color: MapColor(hex: 0x6B6B6B), haloWidth: 2.5, priority: 45, visibleZoom: 1...6.5,
+                    thinningRadius: ZoomValue((1, 80), (4, 45), (6, 0))),
+                visibleZoom: 1...6.5, layer: 62),
             // Buildings from zoom 14 as a fill, which shows where a town is built; the outline fades in by zoom 15.
             .building: ClassStyle(
                 fill: FillStyle(color: .color(0xD9D0C9)),

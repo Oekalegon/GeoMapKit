@@ -34,6 +34,14 @@ struct WorldOverviewBuilderTests {
         {"type":"Feature","properties":{"name":"Hamlet","pop_max":900,"adm0cap":0},"geometry":{"type":"Point","coordinates":[26,16]}}]}
         """
 
+    /// Two countries as polygons with label points; the polygons are not read.
+    private static let countries = """
+        {"type":"FeatureCollection","features":[
+        {"type":"Feature","properties":{"NAME":"Bigland","LABEL_X":20.0,"LABEL_Y":20.0,"LABELRANK":2},"geometry":{"type":"Polygon","coordinates":[[[10,10],[10,30],[30,30],[30,10],[10,10]]]}},
+        {"type":"Feature","properties":{"NAME":"Smallia","LABEL_X":-50.5,"LABEL_Y":-10.0,"LABELRANK":7},"geometry":null},
+        {"type":"Feature","properties":{"NAME":"Nowhere"},"geometry":null}]}
+        """
+
     private func folder(_ files: [String: String]) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("world-overview-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -44,7 +52,7 @@ struct WorldOverviewBuilderTests {
     private func all() throws -> URL {
         try folder([
             "ocean": Self.ocean, "coastline": Self.coastline, "lakes": Self.lakes, "rivers_lake_centerlines": Self.rivers,
-            "admin_0_boundary_lines_land": Self.borders, "populated_places_simple": Self.places,
+            "admin_0_boundary_lines_land": Self.borders, "populated_places_simple": Self.places, "admin_0_countries": Self.countries,
         ])
     }
 
@@ -130,7 +138,7 @@ struct WorldOverviewBuilderTests {
     @Test("Only the ocean is required: the other layers are listed when they are missing")
     func missingLayers() throws {
         let result = try WorldOverviewBuilder(storageZoom: 3).build(fromFolder: try folder(["ocean": Self.ocean]))
-        #expect(result.report.missingFiles.count == 5)
+        #expect(result.report.missingFiles.count == 6)
         #expect(throws: WorldOverviewError.missingFile("ne_50m_ocean.geojson")) {
             try WorldOverviewBuilder().build(fromFolder: try folder(["coastline": Self.coastline]))
         }
@@ -206,5 +214,20 @@ struct WorldOverviewBuilderTests {
         let file = try FeatureStoreFile(data: try WorldOverviewBuilder().build(fromFolder: input).data)
         #expect(try features(file, class: .waterArea).isEmpty)
         #expect(try features(file, class: .waterEdge).isEmpty)
+    }
+
+    @Test("Countries are names at their label points, ranked by the label rank; one without a label point is skipped")
+    func countryNames() throws {
+        let result = try WorldOverviewBuilder(storageZoom: 3).build(fromFolder: try all())
+        let file = try FeatureStoreFile(data: result.data)
+        try file.verify()
+        let names = try features(file, class: .countryName)
+        #expect(names.count == 2)
+        let big = try #require(names.first { $0.subclass == 2 })
+        #expect(big.kind == .point)
+        #expect(big.parts[0].points == [PackedPoint(longitude: 200_000_000, latitude: 200_000_000)])
+        #expect(file.string(at: try #require(big.nameID)) == "Bigland")
+        #expect(names.contains { $0.subclass == 7 })
+        #expect(result.report.featuresSkipped == 1)
     }
 }

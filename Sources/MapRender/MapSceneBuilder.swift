@@ -86,7 +86,7 @@ public struct MapSceneBuilder: Sendable {
                         guard ScreenBounds(of: [position])?.intersects(visible) == true else { continue }
                         var point = ScenePoint(
                             featureClass: featureClass, objectID: feature.objectID, position: position, name: name(of: feature, in: file),
-                            subclass: feature.subclass, population: featureClass == .place ? population(of: feature, in: file) : nil)
+                            subclass: feature.subclass, population: featureClass == .place || featureClass == .countryName ? population(of: feature, in: file) : nil)
                         point.variant = variant
                         points[StepKey(featureClass: featureClass, variant: point.variant), default: []].append(point)
                     }

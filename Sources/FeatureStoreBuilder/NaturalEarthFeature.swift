@@ -18,4 +18,6 @@ struct NaturalEarthFeature {
     var population: Int?
     /// Whether a place is the capital of its country (`adm0cap`).
     var isCapital: Bool
+    /// The `LABELRANK` property of a country: 1 for the largest, drawn first and at the lowest zoom.
+    var labelRank: Int?
 }
