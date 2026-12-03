@@ -33,7 +33,16 @@ struct WorldOverviewEmitter {
 
     mutating func emit(_ features: [NaturalEarthFeature], layer: NaturalEarthLayer) throws {
         let (featureClass, kind, objectType, firstID) = plan(layer)
-        for (index, feature) in features.enumerated() {
+        // Countries are numbered in the order of their importance: where two of their names overlap, the label placer gives the place to
+        // the lower ID.
+        let ordered =
+            layer == .countries
+            ? features.sorted {
+                (Self.subclass($0, class: featureClass), -($0.population ?? 0), $0.name ?? "")
+                    < (Self.subclass($1, class: featureClass), -($1.population ?? 0), $1.name ?? "")
+            }
+            : features
+        for (index, feature) in ordered.enumerated() {
             let id = firstID + Int64(index)
             let nameID = feature.name.map { writer.intern($0) }
             switch feature.shape {

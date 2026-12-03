@@ -37,9 +37,10 @@ struct WorldOverviewBuilderTests {
     /// Two countries as polygons with label points; the polygons are not read.
     private static let countries = """
         {"type":"FeatureCollection","features":[
-        {"type":"Feature","properties":{"NAME":"Bigland","LABEL_X":20.0,"LABEL_Y":20.0,"LABELRANK":2},"geometry":{"type":"Polygon","coordinates":[[[10,10],[10,30],[30,30],[30,10],[10,10]]]}},
+        {"type":"Feature","properties":{"NAME":"Bigland","LABEL_X":20.0,"LABEL_Y":20.0,"LABELRANK":2,"POP_EST":5000000},"geometry":{"type":"Polygon","coordinates":[[[10,10],[10,30],[30,30],[30,10],[10,10]]]}},
         {"type":"Feature","properties":{"NAME":"Smallia","LABEL_X":-50.5,"LABEL_Y":-10.0,"LABELRANK":7},"geometry":null},
-        {"type":"Feature","properties":{"NAME":"Nowhere"},"geometry":null}]}
+        {"type":"Feature","properties":{"NAME":"Nowhere"},"geometry":null},
+        {"type":"Feature","properties":{"name":"Unranked","label_x":5.0,"label_y":5.0},"geometry":null}]}
         """
 
     private func folder(_ files: [String: String]) throws -> URL {
@@ -222,12 +223,19 @@ struct WorldOverviewBuilderTests {
         let file = try FeatureStoreFile(data: result.data)
         try file.verify()
         let names = try features(file, class: .countryName)
-        #expect(names.count == 2)
+        #expect(names.count == 3)
         let big = try #require(names.first { $0.subclass == 2 })
         #expect(big.kind == .point)
         #expect(big.parts[0].points == [PackedPoint(longitude: 200_000_000, latitude: 200_000_000)])
         #expect(file.string(at: try #require(big.nameID)) == "Bigland")
         #expect(names.contains { $0.subclass == 7 })
+        let population = try #require(big.tags.first)
+        #expect(file.string(at: population.key) == "population" && file.string(at: population.value) == "5000000")
+        // Lower-case property names are read too, and a country without a label rank gets rank 10 and no population tag.
+        let unranked = try #require(names.first { $0.nameID.flatMap { file.string(at: $0) } == "Unranked" })
+        #expect(unranked.subclass == 10 && unranked.tags.isEmpty)
+        // The IDs follow the importance, whatever the order in the file: the label placer breaks ties by ID.
+        #expect(names.sorted { $0.objectID < $1.objectID }.map(\.subclass) == [2, 7, 10])
         #expect(result.report.featuresSkipped == 1)
     }
 }

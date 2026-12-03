@@ -4,6 +4,8 @@
 /// profile, and never replaces the raw tags, which stay in the store. The raw
 /// values are stored in the file, so they are stable; new classes are appended.
 public enum FeatureClass: UInt8, CaseIterable, Sendable {
+    // A new case is also listed in: the class names in `StyleJSONTests`, the produced classes and the class count in
+    // `FeatureClassifierTests`, and the groups of the demo app's style editor (`ClassGroups`, tested only by the app's tests).
     /// Anything the classifier does not recognize. The tags are kept.
     case other = 0
     /// Footpaths, bridleways, cycleways, steps and via ferratas.
