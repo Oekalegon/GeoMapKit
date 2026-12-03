@@ -6,7 +6,7 @@ import GeoCore
 ///
 /// The overview is one store file in the normal format, with one band (the overview band) and cells of a coarse storage zoom, so
 /// `FeatureStoreFile`, `MapView` and the map library open it like any other map. It holds the sea (as one area with the land cut
-/// out), the coast, lakes, rivers, the borders of countries and the larger places with their population, all in the classes the
+/// out), the coast, lakes, rivers, the borders of countries, their names and the larger places with their population, all in the classes the
 /// standard style already draws. Nothing is made up: the file shows what Natural Earth has, simplified to half a pixel at ``topZoom``,
 /// and the coarser the scale the sooner the lines look angular when zoomed in.
 ///
@@ -62,7 +62,11 @@ public struct WorldOverviewBuilder: Sendable {
                 report.missingFiles.append(name)
                 continue
             }
-            let features = try NaturalEarthReader.read(try Data(contentsOf: url), fileName: name, skipped: &report.featuresSkipped)
+            let data = try Data(contentsOf: url)
+            let features =
+                layer == .countries
+                ? try NaturalEarthReader.readLabels(data, fileName: name, skipped: &report.featuresSkipped)
+                : try NaturalEarthReader.read(data, fileName: name, skipped: &report.featuresSkipped)
             report.featuresRead[name] = features.count
             layers[layer] = features
         }

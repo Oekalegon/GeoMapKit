@@ -14,8 +14,10 @@ struct NaturalEarthFeature {
     var shape: Shape
     /// The `name` (or `NAME`) property.
     var name: String?
-    /// The `pop_max` property of a place, if it has one.
+    /// The people of a place (`pop_max`) or of a country (`POP_EST`), if the file says.
     var population: Int?
     /// Whether a place is the capital of its country (`adm0cap`).
     var isCapital: Bool
+    /// The `LABELRANK` property of a country: 1 for the largest, drawn first and at the lowest zoom.
+    var labelRank: Int?
 }

@@ -52,7 +52,7 @@ struct ColourAndClassTests {
         let listed = ClassGroups.groups.flatMap(\.classes)
         #expect(Set(listed) == Set(FeatureClass.allCases) && listed.count == FeatureClass.allCases.count, "each class once")
         #expect(ClassGroups.name(of: .roadMajor) == "Road major" && ClassGroups.name(of: .waterEdge) == "Water edge" && ClassGroups.name(of: .sea) == "Sea")
-        #expect(ClassGroups.name(of: .riverName) == "River name")
+        #expect(ClassGroups.name(of: .riverName) == "River name" && ClassGroups.name(of: .countryName) == "Country name")
     }
 }
 

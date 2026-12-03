@@ -133,7 +133,7 @@ GeoMapKit tools
       Make a small map of the whole world from Natural Earth GeoJSON files (public
       domain, github.com/nvkelso/natural-earth-vector, folder geojson): the folder
       needs ne_<scale>_ocean.geojson, and uses coastline, lakes, rivers_lake_centerlines,
-      admin_0_boundary_lines_land and populated_places_simple when they are there. One
+      admin_0_boundary_lines_land and populated_places_simple and admin_0_countries (the names of countries) when they are there. One
       store file in the normal format (sea, coast, lakes, rivers, borders, places),
       for MapView up to about zoom 6 to 8. --storage-zoom is the zoom of the cells (1 to 8),
       --top-zoom the zoom the lines are simplified for.

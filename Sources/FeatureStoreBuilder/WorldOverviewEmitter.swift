@@ -27,12 +27,22 @@ struct WorldOverviewEmitter {
         case .rivers: return (.waterLine, .line, .way, 4_000_000)
         case .borders: return (.countryBorder, .line, .way, 5_000_000)
         case .places: return (.place, .point, .node, 6_000_000)
+        case .countries: return (.countryName, .point, .node, 7_000_000)
         }
     }
 
     mutating func emit(_ features: [NaturalEarthFeature], layer: NaturalEarthLayer) throws {
         let (featureClass, kind, objectType, firstID) = plan(layer)
-        for (index, feature) in features.enumerated() {
+        // Countries are numbered in the order of their importance: where two of their names overlap, the label placer gives the place to
+        // the lower ID.
+        let ordered =
+            layer == .countries
+            ? features.sorted {
+                (Self.subclass($0, class: featureClass), -($0.population ?? 0), $0.name ?? "")
+                    < (Self.subclass($1, class: featureClass), -($1.population ?? 0), $1.name ?? "")
+            }
+            : features
+        for (index, feature) in ordered.enumerated() {
             let id = firstID + Int64(index)
             let nameID = feature.name.map { writer.intern($0) }
             switch feature.shape {
@@ -42,7 +52,7 @@ struct WorldOverviewEmitter {
                 if let population = feature.population { tags = [StoredTag(key: writer.intern("population"), value: writer.intern(String(population)))] }
                 try add(
                     StoredFeature(
-                        classID: featureClass.rawValue, subclass: Self.placeRank(feature), kind: .point, objectType: objectType, objectID: id,
+                        classID: featureClass.rawValue, subclass: Self.subclass(feature, class: featureClass), kind: .point, objectType: objectType, objectID: id,
                         nameID: nameID, tags: tags, parts: [GeometryPart(points: [point])]),
                     cell: cell, class: featureClass)
             case .lines(let lines) where kind == .line:
@@ -59,6 +69,11 @@ struct WorldOverviewEmitter {
             default: continue
             }
         }
+    }
+
+    /// The subclass of a point: the label rank of a country (1 to 255, 1 the largest; 10 where Natural Earth gives none), or the rank of a place.
+    static func subclass(_ feature: NaturalEarthFeature, class featureClass: FeatureClass) -> UInt8 {
+        featureClass == .countryName ? UInt8(min(max(feature.labelRank ?? 10, 1), 255)) : placeRank(feature)
     }
 
     /// The rank of a place, the subclass the style thins by: a city of a million people or a capital, a town of a hundred thousand, a village.

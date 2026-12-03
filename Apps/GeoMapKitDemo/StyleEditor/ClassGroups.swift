@@ -13,7 +13,7 @@ enum ClassGroups {
         Group(title: "Land", classes: [.landcover, .forest, .glacier, .bareGround, .wetland, .sand, .landUse, .landuseUrban, .militaryArea, .cliff]),
         Group(title: "Roads and paths", classes: [.roadMajor, .roadMinor, .roadService, .roadArea, .path, .track, .pavement, .roadPoint]),
         Group(title: "Lines", classes: [.railway, .powerLine, .aerialway, .piste, .barrier]),
-        Group(title: "Buildings and places", classes: [.building, .place, .address, .transportStop]),
+        Group(title: "Buildings and places", classes: [.building, .place, .countryName, .address, .transportStop]),
         Group(title: "Borders", classes: [.boundary, .countryBorder, .parkBorder, .parkBorderSea]),
         Group(title: "Points and other", classes: [.peak, .poiAnchor, .poi, .tree, .other]),
     ]

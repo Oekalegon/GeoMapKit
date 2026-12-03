@@ -4,6 +4,8 @@
 /// profile, and never replaces the raw tags, which stay in the store. The raw
 /// values are stored in the file, so they are stable; new classes are appended.
 public enum FeatureClass: UInt8, CaseIterable, Sendable {
+    // A new case is also listed in: the class names in `StyleJSONTests`, the produced classes and the class count in
+    // `FeatureClassifierTests`, and the groups of the demo app's style editor (`ClassGroups`, tested only by the app's tests).
     /// Anything the classifier does not recognize. The tags are kept.
     case other = 0
     /// Footpaths, bridleways, cycleways, steps and via ferratas.
@@ -96,4 +98,8 @@ public enum FeatureClass: UInt8, CaseIterable, Sendable {
     /// name only: it is not drawn, the area is. Added in rule table version 20. The builder makes it only where the area is in the overview
     /// band (not thin, not small, rule table 21); a level that leaves the area out writes the stretch as a river line.
     case riverName = 42
+    /// The name of a country, at one point (its label point). Made only by the world overview (`geomapkit world-overview`) from Natural Earth;
+    /// the subclass is the label rank of Natural Earth (1 for the largest countries), which the style thins by, then the `population` tag. Not drawn except as a name.
+    /// Added with the world overview names (question 67).
+    case countryName = 43
 }
