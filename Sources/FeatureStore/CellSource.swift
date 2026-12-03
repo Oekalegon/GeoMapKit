@@ -27,11 +27,20 @@ public protocol CellSource: Sendable {
     ///
     /// - Parameter zoom: The fractional zoom of the view (256-point tiles).
     func source(atZoom zoom: Double) -> any CellSource
+
+    /// A coarser source to draw where this one holds no cell, at a zoom: the world overview under detailed maps. The default is
+    /// none.
+    ///
+    /// - Parameter zoom: The fractional zoom of the view (256-point tiles).
+    func underlay(atZoom zoom: Double) -> (any CellSource)?
 }
 
 extension CellSource {
     /// A source without levels is the source for every zoom.
     public func source(atZoom zoom: Double) -> any CellSource { self }
+
+    /// A source has nothing under it.
+    public func underlay(atZoom zoom: Double) -> (any CellSource)? { nil }
 }
 
 extension FeatureStoreFile: CellSource {

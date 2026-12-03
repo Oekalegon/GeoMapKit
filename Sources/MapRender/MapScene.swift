@@ -12,6 +12,12 @@ public struct MapScene: Sendable, Equatable {
     public var band: ZoomBand
     /// The steps in drawing order. Steps without features are left out.
     public var steps: [SceneStep]
+    /// The steps of the coarse map under the detailed one (``CellSource/underlay(atZoom:)``), drawn first. Empty when the detailed map
+    /// holds every cell of the view, or has nothing under it.
+    public var underlay: [SceneStep] = []
+    /// The outlines of the cells the detailed map holds, as screen rings: a backend paints them in the background colour over the
+    /// ``underlay``, so the coarse map shows only where there is no detail. Empty when there is no underlay.
+    public var covered: [[ScreenPoint]] = []
     /// The number of store cells that were read.
     public var cellCount: Int
     /// What the overlays draw over the features, before the labels: items in screen points (see ``MapOverlay``).
