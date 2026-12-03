@@ -39,8 +39,43 @@ public struct MapSceneBuilder: Sendable {
     ///
     /// - Throws: ``MapRenderError/noBands`` if the file holds no band, or a `FeatureStoreError` if a cell is damaged.
     public func scene(for viewport: MapViewport) throws -> MapScene {
+        let under = self.source.underlay(atZoom: viewport.zoom)
+        var read = try read(self.source, viewport: viewport, outlinesCells: under != nil)
+        // The coarse map is only read when it would be seen: where a cell of the view is missing.
+        if let under, read.hasGaps {
+            let coarse = try MapSceneBuilder(source: under, style: style).read(under, viewport: viewport, outlinesCells: false)
+            read.scene.underlay = Self.withoutHiddenNames(coarse.scene.steps, covered: read.covered)
+            read.scene.covered = read.covered
+        }
+        return read.scene
+    }
+
+    /// The names of the coarse map that the detailed cells would hide, or write across them, are taken out. Its lines get none: a
+    /// name along a coarse border or river can run into the detail anywhere.
+    private static func withoutHiddenNames(_ steps: [SceneStep], covered: [[ScreenPoint]]) -> [SceneStep] {
+        let boxes = covered.compactMap { ScreenBounds(of: $0) }
+        return steps.map { step in
+            var step = step
+            for index in step.lines.indices { step.lines[index].name = nil }
+            for index in step.points.indices where boxes.contains(where: { ScreenBounds(of: [step.points[index].position])?.intersects($0) == true }) {
+                step.points[index].name = nil
+            }
+            for index in step.areas.indices {
+                guard let bounds = ScreenBounds(of: step.areas[index].rings.joined()) else { continue }
+                if boxes.contains(where: { bounds.intersects($0) }) { step.areas[index].name = nil }
+            }
+            return step
+        }
+    }
+
+    /// Reads one source for the viewport.
+    ///
+    /// - Parameter outlinesCells: Whether to collect the outlines of the cells that are held, and whether any is missing.
+    private func read(
+        _ source: any CellSource, viewport: MapViewport, outlinesCells: Bool
+    ) throws -> (scene: MapScene, covered: [[ScreenPoint]], hasGaps: Bool) {
         // A set with coarse levels hands out the level that serves this zoom; the cells below are read from it.
-        let source = self.source.source(atZoom: viewport.zoom)
+        let source = source.source(atZoom: viewport.zoom)
         guard let band = ZoomBand.band(forZoom: viewport.zoom, available: source.bands) else { throw MapRenderError.noBands }
         let classIDs = style.visibleClassIDs(atZoom: viewport.zoom)
         let visible = ScreenBounds(width: viewport.width, height: viewport.height, margin: Self.cullingMargin)
@@ -52,9 +87,17 @@ public struct MapSceneBuilder: Sendable {
 
         let cells = viewport.cells(storageZoom: source.storageZoom, margin: Self.cullingMargin)
         var cellCount = 0
+        var covered: [[ScreenPoint]] = []
         for cell in cells {
             guard let file = try source.file(containing: cell) else { continue }
             cellCount += 1
+            if outlinesCells {
+                let northWest = cell.northWest, southEast = cell.southEast
+                covered.append([
+                    northWest, Coordinate(latitude: northWest.latitude, longitude: southEast.longitude), southEast,
+                    Coordinate(latitude: southEast.latitude, longitude: northWest.longitude),
+                ].map { viewport.screenPoint(for: $0) })
+            }
             for feature in try file.features(in: cell, band: band, classes: classIDs) {
                 guard let featureClass = FeatureClass(rawValue: feature.classID) else { continue }
                 // A hidden variant is dropped here, before it can join lines, taper road ends or count as a road in a divided road.
@@ -172,7 +215,8 @@ public struct MapSceneBuilder: Sendable {
             }
             if !sceneStep.lines.isEmpty || !sceneStep.areas.isEmpty || !sceneStep.points.isEmpty || !sceneStep.medians.isEmpty { steps.append(sceneStep) }
         }
-        return MapScene(viewport: viewport, band: band, steps: steps, cellCount: cellCount, attribution: source.attribution)
+        let scene = MapScene(viewport: viewport, band: band, steps: steps, cellCount: cellCount, attribution: self.source.attribution)
+        return (scene, covered, outlinesCells && cellCount < cells.count)
     }
 
     // MARK: Areas

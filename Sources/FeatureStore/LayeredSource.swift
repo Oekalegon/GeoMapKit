@@ -4,7 +4,8 @@ import GeoCore
 /// A detailed map with a coarse map under it, as one source (question 67).
 ///
 /// The overview (a world map made by `geomapkit world-overview`) is read when the view is zoomed out to ``switchZoom`` or less, and
-/// the detailed map above it. So a map of a country shows the whole world when you zoom out, and at street level only the country.
+/// the detailed map above it, with the overview under the places the detailed map holds no cell of (``underlay(atZoom:)``). So a map
+/// of a country shows the whole world when you zoom out, and at street level the country, with the coarse world around it.
 /// The cells, bands and file lookups are those of the detailed map; only ``source(atZoom:)`` chooses, so a detailed map with levels of
 /// its own still hands out its level above ``switchZoom``.
 public struct LayeredSource: CellSource {
@@ -41,5 +42,10 @@ public struct LayeredSource: CellSource {
 
     public func source(atZoom zoom: Double) -> any CellSource {
         zoom <= switchZoom ? overview.source(atZoom: zoom) : detailed.source(atZoom: zoom)
+    }
+
+    /// The overview above ``switchZoom``, where the detailed map is read; below it the overview is the map itself.
+    public func underlay(atZoom zoom: Double) -> (any CellSource)? {
+        zoom <= switchZoom ? nil : overview.source(atZoom: zoom)
     }
 }

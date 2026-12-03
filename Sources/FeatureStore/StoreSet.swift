@@ -86,6 +86,23 @@ public struct StoreSet: CellSource {
         return box
     }
 
+    /// Whether the set has every block that an area reaches into. ``boundingBox`` is only the box round the blocks, with their holes.
+    ///
+    /// - Parameter area: The area in degrees. An edge on a block border does not reach into the block beyond it.
+    func hasBlocks(covering area: BoundingBox) -> Bool {
+        // About a centimetre: what rounding may put on the far side of a border.
+        let inset = 1e-7
+        guard
+            let northWest = TileID.containing(Coordinate(latitude: area.north - inset, longitude: area.west + inset), zoom: manifest.blockZoom),
+            let southEast = TileID.containing(Coordinate(latitude: area.south + inset, longitude: area.east - inset), zoom: manifest.blockZoom),
+            northWest.x <= southEast.x, northWest.y <= southEast.y
+        else { return false }
+        let side = 1 << manifest.blockZoom
+        return (northWest.y...southEast.y).allSatisfy { y in
+            (northWest.x...southEast.x).allSatisfy { x in blocksByTile[y * side + x] != nil }
+        }
+    }
+
     /// All cells of all blocks, in the order of the manifest. It opens every block file in turn, so it is slow for a large set;
     /// meant for checks and tools, not for drawing.
     public func cells() throws -> [TileID] {

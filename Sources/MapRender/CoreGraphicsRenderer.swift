@@ -9,7 +9,7 @@ import MapStyle
 /// first, as ``pngData(for:style:scale:)`` does). The renderer keeps no state: it only turns the scene's steps into
 /// path, fill and stroke calls, so it is cheap to create and safe to share.
 ///
-/// Order within a scene: background, then every step (casings before fills, so crossing outlines join), then the
+/// Order within a scene: background, the coarse underlay if there is one (painted out where the detail is), then every step (casings before fills, so crossing outlines join), then the
 /// overlays, then the labels on top.
 public struct CoreGraphicsRenderer: MapRenderer {
     /// Creates a renderer.
@@ -20,7 +20,6 @@ public struct CoreGraphicsRenderer: MapRenderer {
     /// The data credit of the scene is drawn last, in the bottom-right corner, as the style's `MapStyle.attribution` asks.
     public func draw(_ scene: MapScene, style: MapStyle, into context: CGContext) {
         let viewport = scene.viewport
-        let zoom = viewport.zoom
         context.saveGState()
         defer { context.restoreGState() }
         let view = CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height)
@@ -28,7 +27,23 @@ public struct CoreGraphicsRenderer: MapRenderer {
         context.setFillColor(style.background.cgColor)
         context.fill(view)
 
-        for sceneStep in scene.steps {
+        if !scene.underlay.isEmpty {
+            drawSteps(scene.underlay, viewport: viewport, style: style, in: context)
+            // The detailed cells are cleared in one path, so no seam of the coarse map shows between two of them.
+            context.setFillColor(style.background.cgColor)
+            context.beginPath()
+            for ring in scene.covered { addClosed(ring, to: context) }
+            context.fillPath()
+        }
+        drawSteps(scene.steps, viewport: viewport, style: style, in: context)
+        drawOverlays(scene.overlays, in: context)
+        drawLabels(scene, style: style, in: context)
+        drawAttribution(scene, display: style.attribution, in: context)
+    }
+
+    private func drawSteps(_ steps: [SceneStep], viewport: MapViewport, style: MapStyle, in context: CGContext) {
+        let zoom = viewport.zoom
+        for sceneStep in steps {
             guard let classStyle = style.style(for: sceneStep.step) else { continue }
             switch sceneStep.step.part {
             case .casing:
@@ -58,9 +73,6 @@ public struct CoreGraphicsRenderer: MapRenderer {
                 drawBody(sceneStep, classStyle: classStyle, viewport: viewport, in: context)
             }
         }
-        drawOverlays(scene.overlays, in: context)
-        drawLabels(scene, style: style, in: context)
-        drawAttribution(scene, display: style.attribution, in: context)
     }
 
     // MARK: Overlays
@@ -360,9 +372,11 @@ public struct CoreGraphicsRenderer: MapRenderer {
     // MARK: Labels
 
     private func drawLabels(_ scene: MapScene, style: MapStyle, in context: CGContext) {
-        let candidates = LabelCandidates.collect(from: scene, style: style)
+        var coarse = scene
+        coarse.steps = scene.underlay
         let labels = LabelPlacer.place(
-            candidates, lines: LabelCandidates.collectLines(from: scene, style: style),
+            LabelCandidates.collect(from: scene, style: style), lines: LabelCandidates.collectLines(from: scene, style: style),
+            under: LabelCandidates.collect(from: coarse, style: style),
             viewWidth: scene.viewport.width, viewHeight: scene.viewport.height,
             padding: style.labels.padding, maximumCount: style.labels.maximumCount,
             characterOffsets: Self.characterOffsets, measure: Self.measure)
