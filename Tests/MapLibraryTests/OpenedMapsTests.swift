@@ -1,3 +1,4 @@
+import FeatureStore
 import Foundation
 import Testing
 
@@ -35,5 +36,18 @@ struct OpenedMapsTests {
         #expect(library.openAll().key == library.allMapsKey)
         try library.delete(library.maps[0])
         #expect(library.allMapsKey == empty)
+    }
+
+    @Test("a map whose cell zoom doesn't fit the others is listed and left out")
+    func otherCellZoom() throws {
+        let (library, _) = try MapTestSupport.library()
+        let source = try MapTestSupport.folder()
+        let odd = source.appendingPathComponent("world.gmk")
+        try FeatureStoreWriter(storageZoom: 5, boundingBox: MapTestSupport.area, attribution: "NE").write(to: odd)
+        library.add([try MapTestSupport.storeFile(named: "a.gmk", in: source), odd])
+        let all = library.openAll()
+        #expect(all.maps.map(\.id) == ["a.gmk"])
+        #expect(all.failures.map(\.id) == ["world.gmk"])
+        #expect(all.source?.storageZoom == 13)
     }
 }

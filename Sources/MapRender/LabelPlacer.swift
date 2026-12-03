@@ -13,6 +13,8 @@ public enum LabelPlacer {
     ///   - candidates: The names of points and areas to place. Only the first candidate per `objectID` is used, so give the
     ///     best one first.
     ///   - lines: The names of lines. They compete with the others by priority. A line can carry its name more than once.
+    ///   - under: The names of a coarse map under the detailed one. They are placed after all others, in the room that is left, and
+    ///     their IDs are counted apart from those of `candidates`.
     ///   - viewWidth: The width of the view in points.
     ///   - viewHeight: The height of the view in points.
     ///   - padding: The clear space kept around each label, in points. Larger values give fewer labels.
@@ -22,12 +24,13 @@ public enum LabelPlacer {
     ///   - measure: Returns the size of a text box for a text and a font size, in points.
     /// - Returns: The labels that found a place, in priority order.
     public static func place(
-        _ candidates: [LabelCandidate], lines: [LineLabelCandidate] = [], viewWidth: Double, viewHeight: Double,
+        _ candidates: [LabelCandidate], lines: [LineLabelCandidate] = [], under: [LabelCandidate] = [], viewWidth: Double,
+        viewHeight: Double,
         padding: Double = 2, maximumCount: Int? = nil,
         characterOffsets: ((String, Double) -> [Double])? = nil,
         measure: (String, Double) -> (width: Double, height: Double)
     ) -> [PlacedLabel] {
-        var occupied: [ScreenBounds] = candidates.compactMap { candidate in
+        var occupied: [ScreenBounds] = (candidates + under).compactMap { candidate in
             guard candidate.symbolRadius > 0 else { return nil }
             let r = candidate.symbolRadius
             return ScreenBounds(of: [
@@ -39,13 +42,16 @@ public enum LabelPlacer {
             case point(LabelCandidate)
             case line(LineLabelCandidate)
         }
-        var ordered: [(priority: Int, objectID: Int64, text: String, item: Item)] = candidates.map {
-            ($0.style.priority, $0.objectID, $0.text, .point($0))
+        // The layer is 0 for the map and 1 for what lies under it.
+        var ordered: [(layer: Int, priority: Int, objectID: Int64, text: String, item: Item)] = candidates.map {
+            (0, $0.style.priority, $0.objectID, $0.text, .point($0))
         }
-        ordered += lines.map { ($0.style.priority, $0.objectID, $0.text, .line($0)) }
-        ordered.sort { ($1.priority, $0.objectID, $0.text) < ($0.priority, $1.objectID, $1.text) }
+        ordered += lines.map { (0, $0.style.priority, $0.objectID, $0.text, .line($0)) }
+        ordered += under.map { (1, $0.style.priority, $0.objectID, $0.text, .point($0)) }
+        ordered.sort { ($0.layer, $1.priority, $0.objectID, $0.text) < ($1.layer, $0.priority, $1.objectID, $1.text) }
 
-        var seen = Set<Int64>()
+        // The IDs seen, by layer: a coarse map numbers its features its own way.
+        var seen: [Set<Int64>] = [[], []]
         var placed: [PlacedLabel] = []
         var lineState = LineLabelState()
         for entry in ordered {
@@ -58,7 +64,7 @@ public enum LabelPlacer {
                     candidate, parts: parts, viewWidth: viewWidth, viewHeight: viewHeight, padding: padding,
                     remaining: remaining, occupied: &occupied, state: &lineState)
             case .point(let candidate):
-                guard !seen.contains(candidate.objectID) else { continue }
+                guard !seen[entry.layer].contains(candidate.objectID) else { continue }
                 let size = measure(candidate.text, candidate.fontSize)
                 guard size.width > 0, size.height > 0 else { continue }
                 // The name of an area that is far narrower than the name is left out: it would lie over the shore and the land.
@@ -72,7 +78,7 @@ public enum LabelPlacer {
                           !occupied.contains(where: { $0.intersects(box) })
                     else { continue }
                     occupied.append(box)
-                    seen.insert(candidate.objectID)
+                    seen[entry.layer].insert(candidate.objectID)
                     placed.append(PlacedLabel(
                         text: candidate.text, origin: origin, width: size.width, height: size.height,
                         fontSize: candidate.fontSize, style: candidate.style))

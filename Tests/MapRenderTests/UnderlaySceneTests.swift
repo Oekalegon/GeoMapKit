@@ -1,6 +1,8 @@
+import CoreGraphics
 import FeatureStore
 import Foundation
 import GeoCore
+import ImageIO
 import MapStyle
 import Testing
 
@@ -65,5 +67,48 @@ struct UnderlaySceneTests {
         let viewport = MapViewport(center: middle, zoom: 15, width: 600, height: 600)
         let scene = try MapSceneBuilder(source: try file(peakNamed: "fine", at: middle, cell: cell), style: .standard).scene(for: viewport)
         #expect(scene.underlay.isEmpty && scene.covered.isEmpty)
+    }
+
+    @Test("A name of the coarse map gets only the room the detail's names leave, also with a lower ID, and the same ID")
+    func nameOrder() throws {
+        let style = try #require(MapStyle.standard.style(for: .peak)?.label)
+        func candidate(_ text: String, id: Int64, x: Double) -> LabelCandidate {
+            LabelCandidate(objectID: id, text: text, anchor: ScreenPoint(x: x, y: 50), symbolRadius: 0, fontSize: 10, style: style)
+        }
+        let measure: (String, Double) -> (width: Double, height: Double) = { text, _ in (Double(text.count) * 6, 10) }
+        let detail = candidate("detail", id: 900, x: 100)
+        // Room for one name only where both anchors are.
+        let crowded = LabelPlacer.place([detail], under: [candidate("coarse", id: 1, x: 100)], viewWidth: 140, viewHeight: 60, measure: measure)
+        #expect(crowded.first?.text == "detail")
+        let apart = LabelPlacer.place([detail], under: [candidate("coarse", id: 900, x: 300)], viewWidth: 400, viewHeight: 100, measure: measure)
+        #expect(apart.map(\.text) == ["detail", "coarse"])
+    }
+
+    @Test("The coarse map is drawn where there is no detail, and painted out where there is")
+    func drawing() throws {
+        let viewport = MapViewport(center: middle, zoom: 16, width: 64, height: 64)
+        func square(_ west: Double, _ east: Double) -> [ScreenPoint] {
+            [(west, 0.0), (east, 0), (east, 64), (west, 64), (west, 0)].map { ScreenPoint(x: $0.0, y: $0.1) }
+        }
+        let water = SceneArea(featureClass: .waterArea, objectID: 1, rings: [square(0, 64)], outline: [])
+        var scene = MapScene(viewport: viewport, band: .detail, steps: [], cellCount: 1)
+        scene.underlay = [SceneStep(step: DrawStep(featureClass: .waterArea, part: .body), areas: [water])]
+        // The detail holds the left half and has nothing in it.
+        scene.covered = [square(0, 32)]
+        let png = try CoreGraphicsRenderer().pngData(for: scene, style: .standard, scale: 1)
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        var buffer = [UInt8](repeating: 0, count: 64 * 64 * 4)
+        let context = try #require(CGContext(
+            data: &buffer, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 64 * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+        func isColor(x: Int, _ color: MapColor) -> Bool {
+            let found = buffer[((32 * 64 + x) * 4)...].prefix(3)
+            return zip(found, [color.red, color.green, color.blue]).allSatisfy { abs(Int($0) - Int(($1 * 255).rounded())) <= 2 }
+        }
+        let fill = try #require(MapStyle.standard.style(for: .waterArea)?.fill?.color.value(atZoom: 16))
+        #expect(isColor(x: 16, MapStyle.standard.background))
+        #expect(isColor(x: 48, fill))
     }
 }

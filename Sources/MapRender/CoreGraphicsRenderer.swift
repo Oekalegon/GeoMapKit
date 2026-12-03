@@ -374,10 +374,9 @@ public struct CoreGraphicsRenderer: MapRenderer {
     private func drawLabels(_ scene: MapScene, style: MapStyle, in context: CGContext) {
         var coarse = scene
         coarse.steps = scene.underlay
-        // The detail's names come first.
-        let candidates = LabelCandidates.collect(from: scene, style: style) + LabelCandidates.collect(from: coarse, style: style)
         let labels = LabelPlacer.place(
-            candidates, lines: LabelCandidates.collectLines(from: scene, style: style),
+            LabelCandidates.collect(from: scene, style: style), lines: LabelCandidates.collectLines(from: scene, style: style),
+            under: LabelCandidates.collect(from: coarse, style: style),
             viewWidth: scene.viewport.width, viewHeight: scene.viewport.height,
             padding: style.labels.padding, maximumCount: style.labels.maximumCount,
             characterOffsets: Self.characterOffsets, measure: Self.measure)
