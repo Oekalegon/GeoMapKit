@@ -130,7 +130,8 @@ public struct URLSessionDownloader: Downloader {
     /// The error for a response that is not a success: a redirect that was refused, or the status.
     fileprivate static func failure(for response: HTTPURLResponse, url: URL) -> DownloadError {
         if (300..<400).contains(response.statusCode), let location = response.value(forHTTPHeaderField: "Location"),
-            let target = URL(string: location, relativeTo: url), redirectTarget(target, from: url) == nil
+            let target = URL(string: location, relativeTo: response.url ?? url),
+            redirectTarget(target, from: response.url ?? url) == nil
         {
             return .insecureRedirect(target)
         }
