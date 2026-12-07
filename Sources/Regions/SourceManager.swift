@@ -144,15 +144,13 @@ public actor SourceManager {
         // The downloads keep `progress` while they run; the group does not return before they have all ended.
         try await withoutActuallyEscaping(progress) { progress in
             try await withThrowingTaskGroup(of: Void.self) { group in
-                var waiting = downloads.makeIterator()
-                for item in downloads.prefix(maxConcurrentDownloads) {
-                    _ = waiting.next()
+                // An error from `next` leaves the group, which cancels the downloads still running and waits for them.
+                // (`waitForAll` would not cancel them.)
+                for (index, item) in downloads.enumerated() {
+                    if index >= maxConcurrentDownloads { _ = try await group.next() }
                     group.addTask { try await self.download(item, progress: progress) }
                 }
-                // An error leaves the group here, which cancels the downloads still running and waits for them.
-                while try await group.next() != nil {
-                    if let item = waiting.next() { group.addTask { try await self.download(item, progress: progress) } }
-                }
+                while try await group.next() != nil {}
             }
         }
         return plan.items.map { cache.fileURL(forRegionID: $0.region.id) }

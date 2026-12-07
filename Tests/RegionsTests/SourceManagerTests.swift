@@ -355,7 +355,7 @@ struct SourceManagerConcurrencyTests {
         while finished.count < ids.count {
             await s.server.waitForDownloads(min(limit, ids.count - finished.count))
             // Finish the one that started last, so that files do not end in the order of the plan.
-            let next = try #require(await s.server.running.last)
+            let next = try #require(await s.server.held.last)
             await s.server.finish(next)
             finished.append(next)
         }
@@ -466,12 +466,15 @@ private actor HeldServer {
         most = max(most, running.count)
     }
 
+    /// The downloads that are waiting to be told how to end.
+    var held: [String] { running.filter { verdicts[$0] == nil } }
+
     func finish(_ id: String) { verdicts[id] = true }
     func fail(_ id: String) { verdicts[id] = false }
 
     func waitForDownloads(_ count: Int) async {
         // A download told to end is still listed until it has seen that.
-        while running.filter({ verdicts[$0] == nil }).count < count { try? await Task.sleep(for: .milliseconds(2)) }
+        while held.count < count { try? await Task.sleep(for: .milliseconds(2)) }
         // Time for one too many to show up.
         try? await Task.sleep(for: .milliseconds(20))
     }

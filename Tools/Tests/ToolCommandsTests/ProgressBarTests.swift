@@ -71,5 +71,9 @@ struct ProgressBarTests {
         #expect(report("austria", 100) == nil)
         let last = try #require(report("norway", 100))
         #expect(last.hasPrefix("\r\u{1B}[J") && last.hasSuffix("\n"))
+
+        var narrow = DownloadLines()
+        let cut = narrow.update(id: "mecklenburg-vorpommern", bytes: 5, total: 10, terminalWidth: 20)
+        #expect(cut == "\r\u{1B}[Jmecklenburg-vorpomm", "a line never wraps")
     }
 }

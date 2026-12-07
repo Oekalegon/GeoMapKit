@@ -6,7 +6,7 @@ import Regions
 /// Builds a map on the phone: downloads the Geofabrik region files the area needs, then builds only the
 /// blocks of the area. The blocks are small (zoom 11, about 10 km), so a build holds a few tens of megabytes and not the gigabyte a
 /// block of the Mac's grid takes; the downloaded region files are removed afterwards, as the phone has little room to spare.
-/// An area that needs several region files gets a few of them at once (see ``SourceManager/maxConcurrentDownloads``).
+/// An area that needs several region files gets a few of them at once (see `SourceManager.maxConcurrentDownloads`).
 public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     /// The block grid of maps built on the phone (the Mac's is 8).
     public static let blockZoom = 11
@@ -36,7 +36,7 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     ///   - removesSources: Whether the region files are deleted after a build. `false` for a folder the app doesn't own (a test, a shared cache).
     ///   - staleAfter: How old a held file may be, in seconds, before the server is asked if it has changed.
     ///   - indexURL: The region index; Geofabrik's, unless a test serves its own.
-    ///   - maxConcurrentDownloads: How many region files are downloaded at once (see ``SourceManager/maxConcurrentDownloads``).
+    ///   - maxConcurrentDownloads: How many region files are downloaded at once (see `SourceManager.maxConcurrentDownloads`).
     public init(
         cacheDirectory: URL, userAgent: String, downloader: (any Downloader)? = nil, removesSources: Bool = true,
         staleAfter: TimeInterval = 30 * 24 * 3600, indexURL: URL = GeofabrikCatalog.indexURL,
