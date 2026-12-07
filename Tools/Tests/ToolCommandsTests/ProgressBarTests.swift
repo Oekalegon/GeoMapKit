@@ -52,4 +52,24 @@ struct ProgressBarTests {
         #expect(ProgressBar.downloadLine(id: "x", bytes: 5, total: 0, barWidth: 2).contains("  0 %"))
         #expect(ProgressBar.downloadLine(id: "x", bytes: 9, total: 3, barWidth: 2).contains("100 %"))
     }
+
+    @Test("downloads that run at the same time each keep their own line, and a finished one stays above them")
+    func downloadLines() throws {
+        var lines = DownloadLines()
+        // The macros cannot call a mutating method themselves.
+        func report(_ id: String, _ bytes: Int64) -> String? { lines.update(id: id, bytes: bytes, total: 100, terminalWidth: 80) }
+        let first = try #require(report("austria", 10))
+        #expect(first.hasPrefix("\r\u{1B}[J") && first.contains("austria") && !first.hasSuffix("\n"))
+        let second = try #require(report("norway", 20))
+        #expect(second.hasPrefix("\r\u{1B}[J"), "one line was drawn: no need to go up")
+        #expect(second.split(separator: "\n").count == 2)
+        #expect(report("norway", 20) == nil, "nothing changed")
+        let done = try #require(report("austria", 100))
+        #expect(done.hasPrefix("\u{1B}[1A\r\u{1B}[J"))
+        let rows = done.split(separator: "\n")
+        #expect(rows.count == 2 && rows[0].contains("austria") && rows[1].contains("norway"))
+        #expect(report("austria", 100) == nil)
+        let last = try #require(report("norway", 100))
+        #expect(last.hasPrefix("\r\u{1B}[J") && last.hasSuffix("\n"))
+    }
 }
