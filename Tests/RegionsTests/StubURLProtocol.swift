@@ -50,7 +50,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         let answer = handler(request)
         if let target = answer.redirect {
             let response = HTTPURLResponse(url: url, statusCode: 301, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
-            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+            // As `URLSession` does for a real redirect, the new request keeps the method and the headers.
+            var next = request
+            next.url = target
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
             return
         }
         let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)!

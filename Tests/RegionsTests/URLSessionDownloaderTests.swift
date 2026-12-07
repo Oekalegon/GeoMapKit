@@ -209,12 +209,42 @@ struct URLSessionDownloaderTests {
             request.url?.path == "/latest" ? StubResponse(redirect: URL(string: "http://\(name)/dated")!) : serve(request)
         }
         let url = URL(string: "https://\(name)/latest")!
-        // The stub drops the method on a redirect, so only the address and the answer are checked here.
         guard case .info = try await downloader().metadata(of: url, ifNoneMatch: nil) else { Issue.record("not info"); return }
         _ = try await downloader().download(from: url, to: file, resumeFrom: 0, ifRange: nil) { _ in }
         #expect(try Data(contentsOf: file) == data)
         let asked = StubURLProtocol.requests(host: name).compactMap(\.url?.absoluteString)
         #expect(asked == ["https://\(name)/latest", "https://\(name)/dated", "https://\(name)/latest", "https://\(name)/dated"])
+    }
+
+    @Test("A download that continues keeps Range and If-Range through a redirect")
+    func resumeThroughRedirect() async throws {
+        let name = host()
+        let serve = server()
+        StubURLProtocol.register(host: name) { request in
+            request.url?.path == "/latest" ? StubResponse(redirect: URL(string: "http://\(name)/dated")!) : serve(request)
+        }
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        try data.prefix(15_000).write(to: file)
+        let info = try await downloader().download(
+            from: URL(string: "https://\(name)/latest")!, to: file, resumeFrom: 15_000, ifRange: "\"v1\"") { _ in }
+        #expect(try Data(contentsOf: file) == data && info.size == 40_000)
+        let followed = try #require(StubURLProtocol.requests(host: name).last)
+        #expect(followed.value(forHTTPHeaderField: "Range") == "bytes=15000-" && followed.value(forHTTPHeaderField: "If-Range") == "\"v1\"")
+    }
+
+    @Test("A redirect that leads back to itself ends with an error", .timeLimit(.minutes(1)))
+    func redirectLoop() async throws {
+        let name = host()
+        StubURLProtocol.register(host: name) { _ in StubResponse(redirect: URL(string: "http://\(name)/latest")!) }
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let url = URL(string: "https://\(name)/latest")!
+        await #expect(throws: (any Error).self) { try await downloader().metadata(of: url, ifNoneMatch: nil) }
+        await #expect(throws: (any Error).self) {
+            try await downloader().download(from: url, to: file, resumeFrom: 0, ifRange: nil) { _ in }
+        }
+        #expect(StubURLProtocol.requests(host: name).count < 100)
     }
 
     @Test("A file of several megabytes arrives complete")
