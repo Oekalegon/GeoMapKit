@@ -114,7 +114,8 @@ public actor SourceManager {
     ///
     /// The free space is checked first. Up to ``maxConcurrentDownloads`` files are downloaded at once, started in the order of
     /// the plan. If one of them fails, or the task is cancelled, the others in flight are cancelled, no further file is started,
-    /// and the call returns after all of them have stopped; their part files stay for a later resume. Each download goes to a part file and, if it was interrupted earlier and the server's
+    /// and the call returns after all of them have stopped; their part files stay for a later resume: make a new plan before trying again, because an old plan does not know of those
+    /// bytes and starts the files over. Each download goes to a part file and, if it was interrupted earlier and the server's
     /// file has not changed, continues after the bytes that are there. A file replaces the old one only when it is complete.
     ///
     /// - Parameters:
@@ -126,7 +127,7 @@ public actor SourceManager {
     ///   ``SourceError/cacheBusy`` if another process is downloading into the folder,
     ///   ``SourceError/notEnoughSpace(needed:available:)`` before anything is downloaded,
     ///   ``SourceError/incompleteDownload(region:expected:received:)`` if a file is short (the part file stays for a later
-    ///   resume), the downloader's error, or a file error.
+    ///   resume), the downloader's error (also for a cancelled task, which may or may not be a `CancellationError`), or a file error.
     public func fetch(_ plan: DownloadPlan, progress: @Sendable (String, Int64, Int64?) -> Void = { _, _, _ in }) async throws -> [URL] {
         let needed = plan.bytesToDownload
         if needed > 0, let available = cache.availableBytes(), available < needed + Self.spareBytes {

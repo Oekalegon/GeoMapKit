@@ -112,7 +112,8 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
         }
 
         /// Notes the bytes of a file and calls `report` with the share of all bytes that are held. `report` runs under the lock, so
-        /// the shares are passed on in the order they were added up and a bar does not step back; it must not call this again.
+        /// the shares are passed on in the order they were added up (a later report of one file cannot be overtaken by an earlier sum);
+        /// it must not call this again.
         func add(region: String, bytes: Int64, report: (Double?) -> Void) {
             lock.lock()
             defer { lock.unlock() }

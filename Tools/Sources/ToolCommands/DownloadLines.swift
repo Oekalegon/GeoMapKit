@@ -6,6 +6,7 @@ public struct DownloadLines: Sendable {
     private var shownPercent: [String: Int] = [:]
     private var finished: Set<String> = []
 
+    /// Creates the lines of a run that has drawn nothing yet.
     public init() {}
 
     /// What to write to the terminal for a report, or `nil` when nothing on it changes (less than 1 % more, or a finished file).

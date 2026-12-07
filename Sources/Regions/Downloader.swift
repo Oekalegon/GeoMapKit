@@ -15,6 +15,9 @@ public protocol Downloader: Sendable {
 
     /// Downloads a file, or the rest of it, appending to a local file.
     ///
+    /// ``SourceManager`` calls this for several files at the same time, each with its own local file. Each call should use a
+    /// connection of its own, as servers limit the speed of a connection, and stop soon when its task is cancelled.
+    ///
     /// - Parameters:
     ///   - url: The file.
     ///   - file: The local file the bytes are appended to. It holds `offset` bytes already when `offset` is above 0.

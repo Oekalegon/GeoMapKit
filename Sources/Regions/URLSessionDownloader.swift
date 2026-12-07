@@ -72,6 +72,8 @@ public struct URLSessionDownloader: Downloader {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         // The delegate keeps `progress` while the download runs; the call does not return before the download has ended.
+        // A session for each download: it has its own connection, which downloading several files at once relies on (a shared
+        // session would put them on one HTTP/2 connection, under one speed limit).
         return try await withoutActuallyEscaping(progress) { escapable in
             let stream = StreamingDownload(handle: handle, requestedOffset: start, progress: escapable)
             let session = URLSession(configuration: makeConfiguration(), delegate: stream, delegateQueue: queue)

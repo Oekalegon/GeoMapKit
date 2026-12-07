@@ -61,7 +61,7 @@ extension ToolRunner {
     ///   - catalog: The list of regions, or `nil` for the Geofabrik index.
     ///   - downloader: The network, or `nil` for `URLSession`.
     ///   - confirmed: Whether the user said yes. Without it nothing is downloaded.
-    ///   - progress: Called with a region's identifier, the bytes of its file held and its size.
+    ///   - progress: Called with a region's identifier, the bytes of its file held and its size, by several downloads at once.
     /// - Returns: The report; `downloaded` says whether files were fetched.
     public static func fetch(
         regions ids: [String], blockZoom: Int = 8, margin: Double = 0.1, cacheDirectory: URL? = nil,
@@ -89,7 +89,7 @@ extension ToolRunner {
     ///   - catalog: The list of regions, or `nil` for the Geofabrik index.
     ///   - downloader: The network, or `nil` for `URLSession`.
     ///   - confirmed: Whether the user said yes. Without it nothing is downloaded and the report is the plan, as from ``sources(area:cacheDirectory:catalog:downloader:)``.
-    ///   - progress: Called with a region's identifier, the bytes of its file held and its size.
+    ///   - progress: Called with a region's identifier, the bytes of its file held and its size, by several downloads at once.
     /// - Returns: The report; `downloaded` says whether files were fetched.
     public static func fetch(
         area: BoundingBox, cacheDirectory: URL? = nil, catalog: (any RegionCatalog)? = nil, downloader: (any Downloader)? = nil,
