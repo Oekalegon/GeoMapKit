@@ -120,7 +120,7 @@ public struct URLSessionDownloader: Downloader {
     }
 
     /// The request to follow a redirect with, or `nil` if it is refused (see ``redirectTarget(_:from:)``).
-    fileprivate static func redirected(_ request: URLRequest, by response: HTTPURLResponse) -> URLRequest? {
+    static func redirected(_ request: URLRequest, by response: HTTPURLResponse) -> URLRequest? {
         guard let target = request.url, let url = redirectTarget(target, from: response.url) else { return nil }
         var next = request
         next.url = url

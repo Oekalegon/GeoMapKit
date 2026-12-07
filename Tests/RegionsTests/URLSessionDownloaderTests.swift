@@ -162,7 +162,9 @@ struct URLSessionDownloaderTests {
         await #expect(throws: DownloadError.insecureRedirect(URL(string: "http://\(target)/real.osm.pbf")!)) {
             try await downloader().download(from: URL(string: "https://\(weak)/a")!, to: file, resumeFrom: 0, ifRange: nil) { _ in }
         }
-        await #expect(throws: DownloadError.self) { try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil) }
+        await #expect(throws: DownloadError.insecureRedirect(URL(string: "http://\(target)/real.osm.pbf")!)) {
+            try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil)
+        }
     }
 
     @Test(
@@ -182,6 +184,19 @@ struct URLSessionDownloaderTests {
     func redirectTarget(source: String, target: String, followed: String?) throws {
         let result = URLSessionDownloader.redirectTarget(try #require(URL(string: target)), from: URL(string: source))
         #expect(result?.absoluteString == followed)
+    }
+
+    @Test("A followed redirect changes only the address: the method and the headers stay")
+    func redirectedRequest() throws {
+        let source = try #require(URL(string: "https://a.test/latest"))
+        let response = try #require(HTTPURLResponse(url: source, statusCode: 307, httpVersion: nil, headerFields: nil))
+        var request = URLRequest(url: try #require(URL(string: "http://a.test/dated")))
+        request.httpMethod = "HEAD"
+        request.setValue("bytes=10-", forHTTPHeaderField: "Range")
+        request.setValue("\"v1\"", forHTTPHeaderField: "If-Range")
+        let next = try #require(URLSessionDownloader.redirected(request, by: response))
+        #expect(next.url?.absoluteString == "https://a.test/dated" && next.httpMethod == "HEAD")
+        #expect(next.value(forHTTPHeaderField: "Range") == "bytes=10-" && next.value(forHTTPHeaderField: "If-Range") == "\"v1\"")
     }
 
     @Test("A redirect to http on the same host is followed over https, for a question and for a download")
