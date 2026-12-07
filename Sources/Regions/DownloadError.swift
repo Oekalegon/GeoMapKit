@@ -4,7 +4,10 @@ import Foundation
 public enum DownloadError: Error, Equatable, Sendable {
     /// The server answered with a status that is neither success nor, for a conditional question, "not modified".
     case httpStatus(Int, URL)
-    /// A redirect led from `https` to a weaker scheme; it is not followed.
+    /// A redirect led to an address that is not `https`; it is not followed. The one exception is an `http` address on the same
+    /// host as the `https` address that redirected, without a port of its own (80 counts as none): it is followed over `https`
+    /// instead, as Geofabrik's `Location` headers use `http`. So this is thrown for `http` on another host or on another port,
+    /// and for any other scheme.
     case insecureRedirect(URL)
     /// The response is not an HTTP response.
     case notHTTP

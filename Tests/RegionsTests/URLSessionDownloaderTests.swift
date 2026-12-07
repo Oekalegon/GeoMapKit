@@ -149,7 +149,7 @@ struct URLSessionDownloaderTests {
         #expect(try Data(contentsOf: file).isEmpty)
     }
 
-    @Test("A redirect from https to http is refused, a redirect to https is followed")
+    @Test("A redirect from https to http on another host is refused, a redirect to https is followed")
     func redirects() async throws {
         let target = host(), source = host(), weak = host()
         StubURLProtocol.register(host: target, server())
@@ -163,6 +163,43 @@ struct URLSessionDownloaderTests {
             try await downloader().download(from: URL(string: "https://\(weak)/a")!, to: file, resumeFrom: 0, ifRange: nil) { _ in }
         }
         await #expect(throws: DownloadError.self) { try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil) }
+    }
+
+    @Test(
+        "A redirect target is followed over https, or refused",
+        arguments: [
+            ("https://a.test/latest", "https://a.test/dated", "https://a.test/dated"),
+            ("https://a.test/latest", "https://b.test/dated?x=1", "https://b.test/dated?x=1"),
+            ("https://a.test/latest", "http://a.test/europe/dated%20file?x=1", "https://a.test/europe/dated%20file?x=1"),
+            ("https://A.test/latest", "HTTP://a.TEST:80/dated", "https://a.TEST/dated"),
+            ("https://a.test:8443/latest", "http://a.test/dated", "https://a.test:8443/dated"),
+            ("https://a.test/latest", "http://b.test/dated", nil),
+            ("https://a.test/latest", "http://sub.a.test/dated", nil),
+            ("https://a.test/latest", "http://a.test:8080/dated", nil),
+            ("https://a.test/latest", "ftp://a.test/dated", nil),
+            ("http://a.test/latest", "http://a.test/dated", nil),
+        ] as [(String, String, String?)])
+    func redirectTarget(source: String, target: String, followed: String?) throws {
+        let result = URLSessionDownloader.redirectTarget(try #require(URL(string: target)), from: URL(string: source))
+        #expect(result?.absoluteString == followed)
+    }
+
+    @Test("A redirect to http on the same host is followed over https, for a question and for a download")
+    func sameHostHTTPRedirect() async throws {
+        let name = host()
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let serve = server()
+        StubURLProtocol.register(host: name) { request in
+            request.url?.path == "/latest" ? StubResponse(redirect: URL(string: "http://\(name)/dated")!) : serve(request)
+        }
+        let url = URL(string: "https://\(name)/latest")!
+        // The stub drops the method on a redirect, so only the address and the answer are checked here.
+        guard case .info = try await downloader().metadata(of: url, ifNoneMatch: nil) else { Issue.record("not info"); return }
+        _ = try await downloader().download(from: url, to: file, resumeFrom: 0, ifRange: nil) { _ in }
+        #expect(try Data(contentsOf: file) == data)
+        let asked = StubURLProtocol.requests(host: name).compactMap(\.url?.absoluteString)
+        #expect(asked == ["https://\(name)/latest", "https://\(name)/dated", "https://\(name)/latest", "https://\(name)/dated"])
     }
 
     @Test("A file of several megabytes arrives complete")

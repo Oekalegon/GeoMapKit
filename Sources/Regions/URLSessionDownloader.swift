@@ -3,7 +3,8 @@ import Foundation
 /// A ``Downloader`` that uses `URLSession`.
 ///
 /// It names the app to the server in the `User-Agent` header (Geofabrik asks for this), asks for the file as it is (no
-/// compression, so sizes and ranges mean bytes of the file), follows redirects but never from `https` to a weaker scheme, and
+/// compression, so sizes and ranges mean bytes of the file), follows redirects but never over anything weaker than `https` (an
+/// `http` address on the host that redirected is asked for over `https`, because Geofabrik's `Location` headers use `http`), and
 /// writes what arrives to the local file as it arrives, so a file of a gigabyte or more is never held in memory. A download
 /// can be cancelled with the task that runs it.
 public struct URLSessionDownloader: Downloader {
@@ -95,10 +96,41 @@ public struct URLSessionDownloader: Downloader {
         response.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }.flatMap { $0 >= 0 ? $0 : nil }
     }
 
-    /// The error for a response that is not a success: a redirect to a weaker scheme that was refused, or the status.
+    /// Where a redirect is followed to: `target` if it is `https`, or `nil` if it must be refused.
+    ///
+    /// Geofabrik redirects its `-latest` files with a `Location` header that uses `http`, on the same host. Such a redirect, from
+    /// an `https` address to `http` on the same host, is followed over `https` (same host, path and query), so the data still comes
+    /// over TLS from the host that was asked. An `http` address on another host, one with a port of its own, and any other scheme
+    /// are refused.
+    ///
+    /// - Parameters:
+    ///   - target: The address the redirect leads to.
+    ///   - source: The address that answered with the redirect.
+    static func redirectTarget(_ target: URL, from source: URL?) -> URL? {
+        let scheme = target.scheme?.lowercased()
+        if scheme == "https" { return target }
+        guard scheme == "http", let source, source.scheme?.lowercased() == "https",
+            let host = target.host?.lowercased(), host == source.host?.lowercased(),
+            target.port == nil || target.port == 80,
+            var components = URLComponents(url: target, resolvingAgainstBaseURL: true)
+        else { return nil }
+        components.scheme = "https"
+        components.port = source.port
+        return components.url
+    }
+
+    /// The request to follow a redirect with, or `nil` if it is refused (see ``redirectTarget(_:from:)``).
+    fileprivate static func redirected(_ request: URLRequest, by response: HTTPURLResponse) -> URLRequest? {
+        guard let target = request.url, let url = redirectTarget(target, from: response.url) else { return nil }
+        var next = request
+        next.url = url
+        return next
+    }
+
+    /// The error for a response that is not a success: a redirect that was refused, or the status.
     fileprivate static func failure(for response: HTTPURLResponse, url: URL) -> DownloadError {
         if (300..<400).contains(response.statusCode), let location = response.value(forHTTPHeaderField: "Location"),
-            let target = URL(string: location, relativeTo: url), target.scheme?.lowercased() != "https"
+            let target = URL(string: location, relativeTo: url), redirectTarget(target, from: url) == nil
         {
             return .insecureRedirect(target)
         }
@@ -106,7 +138,7 @@ public struct URLSessionDownloader: Downloader {
     }
 }
 
-/// Refuses a redirect from `https` to another scheme and remembers where it led.
+/// Follows a redirect over `https` (see ``URLSessionDownloader/redirectTarget(_:from:)``), or refuses it and remembers where it led.
 ///
 /// `@unchecked Sendable`: `refused` is only read and written under the lock.
 private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -120,8 +152,8 @@ private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked 
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        if request.url?.scheme?.lowercased() == "https" {
-            completionHandler(request)
+        if let next = URLSessionDownloader.redirected(request, by: response) {
+            completionHandler(next)
         } else {
             lock.lock(); target = request.url; lock.unlock()
             completionHandler(nil)
@@ -184,8 +216,8 @@ private final class StreamingDownload: NSObject, URLSessionDataDelegate, @unchec
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        if request.url?.scheme?.lowercased() == "https" {
-            completionHandler(request)
+        if let next = URLSessionDownloader.redirected(request, by: response) {
+            completionHandler(next)
         } else {
             failure = DownloadError.insecureRedirect(request.url ?? response.url ?? URL(fileURLWithPath: "/"))
             completionHandler(nil)
