@@ -469,25 +469,20 @@ do {
     exit(1)
 }
 
-/// Prints the progress of a download to standard error: a bar that is redrawn on a terminal, else a line for every 5 % of a file.
+/// Prints the progress of a download to standard error: bars that are redrawn on a terminal, else a line for every 5 % of a file.
 final class ProgressPrinter: @unchecked Sendable {
-    // The download reports from one task at a time, but the lock keeps the printer safe if that ever changes.
+    // Several downloads report at the same time: all state is behind the lock, and so is the writing.
     private let lock = NSLock()
+    private var lines = DownloadLines()
     private var lastStep: [String: Int] = [:]
     private static let isTerminal = ProgressBar.isUsableTerminal
-    private var finished = Set<String>()
 
     func report(_ id: String, _ bytes: Int64, _ total: Int64?) {
         lock.lock(); defer { lock.unlock() }
         guard let total, total > 0 else { return }
         if Self.isTerminal {
-            // One line per file: redrawn while it comes in (at most every 1 %), then left in place.
-            guard !finished.contains(id) else { return }
-            let percent = Int(bytes * 100 / total)
-            if bytes >= total { finished.insert(id) }
-            guard percent > lastStep[id, default: -1] || bytes >= total else { return }
-            lastStep[id] = percent
-            FileHandle.standardError.write(Data(("\r\u{1B}[2K" + ProgressBar.downloadLine(id: id, bytes: bytes, total: total, terminalWidth: ProgressBar.terminalWidth()) + (bytes >= total ? "\n" : "")).utf8))
+            guard let text = lines.update(id: id, bytes: bytes, total: total, terminalWidth: ProgressBar.terminalWidth()) else { return }
+            FileHandle.standardError.write(Data(text.utf8))
             return
         }
         let step = Int(bytes * 20 / total)

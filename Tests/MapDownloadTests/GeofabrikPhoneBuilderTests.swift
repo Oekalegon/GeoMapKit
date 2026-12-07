@@ -107,6 +107,35 @@ struct GeofabrikPhoneBuilderTests {
         #expect(again.downloadBytes == 0)
     }
 
+    @Test("an area over two regions downloads both files at once, and the bar counts them together", .timeLimit(.minutes(1)))
+    func twoRegions() async throws {
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent("geomapkit-phone-\(UUID().uuidString)")
+        let folder = cache.deletingLastPathComponent().appendingPathComponent("geomapkit-built-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: cache); try? FileManager.default.removeItem(at: folder) }
+        let eastURL = URL(string: "https://download.example.org/east-latest.osm.pbf")!
+        func feature(_ id: String, _ url: URL, _ west: Double, _ east: Double) -> String {
+            """
+            {"type":"Feature","properties":{"id":"\(id)","name":"\(id)","urls":{"pbf":"\(url.absoluteString)"}},\
+            "geometry":{"type":"Polygon","coordinates":[[[\(west),46],[\(east),46],[\(east),49],[\(west),49],[\(west),46]]]}}
+            """
+        }
+        let both = Data(
+            "{\"type\":\"FeatureCollection\",\"features\":[\(feature("west", pbfURL, 8, 9.5)),\(feature("east", eastURL, 9.5, 10.5))]}".utf8)
+        let pbf = try TinyPBF.make()
+        let downloader = TogetherDownloader(
+            files: ServingDownloader(files: [indexURL: both, pbfURL: pbf, eastURL: pbf]), meeting: Meeting(of: 2))
+        let builder = GeofabrikPhoneBuilder(cacheDirectory: cache, userAgent: "test", downloader: downloader, indexURL: indexURL)
+        let area = try #require(MapArea.around(Coordinate(latitude: 47.5, longitude: 9.5), radiusKilometres: 4, name: "Border town"))
+        // The index is fetched with the same downloader, so only the region files wait for each other.
+        let plan = try await builder.plan(for: area)
+        #expect(plan.regionNames.sorted() == ["east", "west"])
+        let reports = ProgressLog()
+        try await builder.build(plan, for: area, into: folder) { reports.add($0) }
+        let fractions = reports.all.filter { $0.phase == .downloading }.compactMap(\.fraction)
+        #expect(fractions == fractions.sorted() && fractions.last == 1)
+        #expect(fractions.contains(0.5), "one file of two equal ones")
+    }
+
     @Test("only the latest plan can be built")
     func latestPlanOnly() async throws {
         let s = try setup()
@@ -135,6 +164,32 @@ struct GeofabrikPhoneBuilderTests {
         let item = try #require(library.selectedMap)
         #expect(item.name == "Tiny town" && item.kind == .blocks)
         #expect(try library.open(item).bounds != nil)
+    }
+}
+
+/// Holds each caller until as many have arrived as were asked for.
+private actor Meeting {
+    private var missing: Int
+    init(of count: Int) { missing = count }
+
+    func arrive() async throws {
+        missing -= 1
+        while missing > 0 { try await Task.sleep(for: .milliseconds(2)) }
+    }
+}
+
+/// Serves the region files only when both are being downloaded: a builder that takes them one after another gets stuck.
+private struct TogetherDownloader: Downloader {
+    let files: ServingDownloader
+    let meeting: Meeting
+
+    func metadata(of url: URL, ifNoneMatch etag: String?) async throws -> RemoteMetadata {
+        try await files.metadata(of: url, ifNoneMatch: etag)
+    }
+
+    func download(from url: URL, to file: URL, resumeFrom offset: Int64, ifRange etag: String?, progress: @Sendable (Int64) -> Void) async throws -> RemoteFileInfo {
+        if url.lastPathComponent.hasSuffix(".osm.pbf") { try await meeting.arrive() }
+        return try await files.download(from: url, to: file, resumeFrom: offset, ifRange: etag, progress: progress)
     }
 }
 

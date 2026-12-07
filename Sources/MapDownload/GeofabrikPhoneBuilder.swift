@@ -6,6 +6,7 @@ import Regions
 /// Builds a map on the phone: downloads the Geofabrik region files the area needs, then builds only the
 /// blocks of the area. The blocks are small (zoom 11, about 10 km), so a build holds a few tens of megabytes and not the gigabyte a
 /// block of the Mac's grid takes; the downloaded region files are removed afterwards, as the phone has little room to spare.
+/// An area that needs several region files gets a few of them at once (see `SourceManager.maxConcurrentDownloads`).
 public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     /// The block grid of maps built on the phone (the Mac's is 8).
     public static let blockZoom = 11
@@ -18,6 +19,7 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     private let removesSources: Bool
     private let staleAfter: TimeInterval
     private let indexURL: URL
+    private let maxConcurrentDownloads: Int
 
     /// What a plan found out, kept until the user starts it.
     private struct Prepared {
@@ -34,10 +36,13 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
     ///   - removesSources: Whether the region files are deleted after a build. `false` for a folder the app doesn't own (a test, a shared cache).
     ///   - staleAfter: How old a held file may be, in seconds, before the server is asked if it has changed.
     ///   - indexURL: The region index; Geofabrik's, unless a test serves its own.
+    ///   - maxConcurrentDownloads: How many region files are downloaded at once (see `SourceManager.maxConcurrentDownloads`).
     public init(
         cacheDirectory: URL, userAgent: String, downloader: (any Downloader)? = nil, removesSources: Bool = true,
-        staleAfter: TimeInterval = 30 * 24 * 3600, indexURL: URL = GeofabrikCatalog.indexURL
+        staleAfter: TimeInterval = 30 * 24 * 3600, indexURL: URL = GeofabrikCatalog.indexURL,
+        maxConcurrentDownloads: Int = SourceManager.defaultConcurrentDownloads
     ) {
+        self.maxConcurrentDownloads = maxConcurrentDownloads
         self.indexURL = indexURL
         self.cacheDirectory = cacheDirectory
         self.downloader = downloader ?? URLSessionDownloader(userAgent: userAgent)
@@ -74,9 +79,11 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
         // The region files, with the progress of the bytes of all of them together.
         let totals = ProgressTotals(plan: prepared.downloadPlan)
         let throttle = ProgressThrottle()
-        _ = try await SourceManager(cache: cache, downloader: downloader).fetch(prepared.downloadPlan) { region, bytes, _ in
-            let fraction = totals.fraction(region: region, bytes: bytes)
-            if throttle.shouldReport(fraction) { progress(MapDownloadProgress(phase: .downloading, fraction: fraction)) }
+        let manager = SourceManager(cache: cache, downloader: downloader, maxConcurrentDownloads: maxConcurrentDownloads)
+        _ = try await manager.fetch(prepared.downloadPlan) { region, bytes, _ in
+            totals.add(region: region, bytes: bytes) { fraction in
+                if throttle.shouldReport(fraction) { progress(MapDownloadProgress(phase: .downloading, fraction: fraction)) }
+            }
         }
         try Task.checkCancellation()
         try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -94,7 +101,7 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
 
     /// Adds up the bytes of several files as they arrive.
     ///
-    /// `@unchecked Sendable`: the downloads of the files report from their own threads, and all state is behind `lock`.
+    /// `@unchecked Sendable`: the downloads of the files report from their own threads at the same time, and all state is behind `lock`.
     private final class ProgressTotals: @unchecked Sendable {
         private let lock = NSLock()
         private var held: [String: Int64] = [:]
@@ -104,12 +111,14 @@ public actor GeofabrikPhoneBuilder: PhoneMapBuilding {
             total = plan.items.reduce(0) { $0 + ($1.action == .useCached ? 0 : ($1.size ?? 0)) }
         }
 
-        func fraction(region: String, bytes: Int64) -> Double? {
+        /// Notes the bytes of a file and calls `report` with the share of all bytes that are held. `report` runs under the lock, so
+        /// the shares are passed on in the order they were added up (a later report of one file cannot be overtaken by an earlier sum);
+        /// it must not call this again.
+        func add(region: String, bytes: Int64, report: (Double?) -> Void) {
             lock.lock()
             defer { lock.unlock() }
             held[region] = bytes
-            guard total > 0 else { return nil }
-            return min(Double(held.values.reduce(0, +)) / Double(total), 1)
+            report(total > 0 ? min(Double(held.values.reduce(0, +)) / Double(total), 1) : nil)
         }
     }
 }
