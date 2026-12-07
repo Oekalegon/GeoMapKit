@@ -149,7 +149,7 @@ struct URLSessionDownloaderTests {
         #expect(try Data(contentsOf: file).isEmpty)
     }
 
-    @Test("A redirect from https to http is refused, a redirect to https is followed")
+    @Test("A redirect from https to http on another host is refused, a redirect to https is followed")
     func redirects() async throws {
         let target = host(), source = host(), weak = host()
         StubURLProtocol.register(host: target, server())
@@ -162,7 +162,89 @@ struct URLSessionDownloaderTests {
         await #expect(throws: DownloadError.insecureRedirect(URL(string: "http://\(target)/real.osm.pbf")!)) {
             try await downloader().download(from: URL(string: "https://\(weak)/a")!, to: file, resumeFrom: 0, ifRange: nil) { _ in }
         }
-        await #expect(throws: DownloadError.self) { try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil) }
+        await #expect(throws: DownloadError.insecureRedirect(URL(string: "http://\(target)/real.osm.pbf")!)) {
+            try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil)
+        }
+    }
+
+    @Test(
+        "A redirect target is followed over https, or refused",
+        arguments: [
+            ("https://a.test/latest", "https://a.test/dated", "https://a.test/dated"),
+            ("https://a.test/latest", "https://b.test/dated?x=1", "https://b.test/dated?x=1"),
+            ("https://a.test/latest", "http://a.test/europe/dated%20file?x=1", "https://a.test/europe/dated%20file?x=1"),
+            ("https://A.test/latest", "HTTP://a.TEST:80/dated", "https://a.TEST/dated"),
+            ("https://a.test:8443/latest", "http://a.test/dated", "https://a.test:8443/dated"),
+            ("https://a.test/latest", "http://b.test/dated", nil),
+            ("https://a.test/latest", "http://sub.a.test/dated", nil),
+            ("https://a.test/latest", "http://a.test:8080/dated", nil),
+            ("https://a.test/latest", "ftp://a.test/dated", nil),
+            ("http://a.test/latest", "http://a.test/dated", nil),
+        ] as [(String, String, String?)])
+    func redirectTarget(source: String, target: String, followed: String?) throws {
+        let result = URLSessionDownloader.redirectTarget(try #require(URL(string: target)), from: URL(string: source))
+        #expect(result?.absoluteString == followed)
+    }
+
+    @Test("A followed redirect changes only the address: the method and the headers stay")
+    func redirectedRequest() throws {
+        let source = try #require(URL(string: "https://a.test/latest"))
+        let response = try #require(HTTPURLResponse(url: source, statusCode: 307, httpVersion: nil, headerFields: nil))
+        var request = URLRequest(url: try #require(URL(string: "http://a.test/dated")))
+        request.httpMethod = "HEAD"
+        request.setValue("bytes=10-", forHTTPHeaderField: "Range")
+        request.setValue("\"v1\"", forHTTPHeaderField: "If-Range")
+        let next = try #require(URLSessionDownloader.redirected(request, by: response))
+        #expect(next.url?.absoluteString == "https://a.test/dated" && next.httpMethod == "HEAD")
+        #expect(next.value(forHTTPHeaderField: "Range") == "bytes=10-" && next.value(forHTTPHeaderField: "If-Range") == "\"v1\"")
+    }
+
+    @Test("A redirect to http on the same host is followed over https, for a question and for a download")
+    func sameHostHTTPRedirect() async throws {
+        let name = host()
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let serve = server()
+        StubURLProtocol.register(host: name) { request in
+            request.url?.path == "/latest" ? StubResponse(redirect: URL(string: "http://\(name)/dated")!) : serve(request)
+        }
+        let url = URL(string: "https://\(name)/latest")!
+        guard case .info = try await downloader().metadata(of: url, ifNoneMatch: nil) else { Issue.record("not info"); return }
+        _ = try await downloader().download(from: url, to: file, resumeFrom: 0, ifRange: nil) { _ in }
+        #expect(try Data(contentsOf: file) == data)
+        let asked = StubURLProtocol.requests(host: name).compactMap(\.url?.absoluteString)
+        #expect(asked == ["https://\(name)/latest", "https://\(name)/dated", "https://\(name)/latest", "https://\(name)/dated"])
+    }
+
+    @Test("A download that continues keeps Range and If-Range through a redirect")
+    func resumeThroughRedirect() async throws {
+        let name = host()
+        let serve = server()
+        StubURLProtocol.register(host: name) { request in
+            request.url?.path == "/latest" ? StubResponse(redirect: URL(string: "http://\(name)/dated")!) : serve(request)
+        }
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        try data.prefix(15_000).write(to: file)
+        let info = try await downloader().download(
+            from: URL(string: "https://\(name)/latest")!, to: file, resumeFrom: 15_000, ifRange: "\"v1\"") { _ in }
+        #expect(try Data(contentsOf: file) == data && info.size == 40_000)
+        let followed = try #require(StubURLProtocol.requests(host: name).last)
+        #expect(followed.value(forHTTPHeaderField: "Range") == "bytes=15000-" && followed.value(forHTTPHeaderField: "If-Range") == "\"v1\"")
+    }
+
+    @Test("A redirect that leads back to itself ends with an error", .timeLimit(.minutes(1)))
+    func redirectLoop() async throws {
+        let name = host()
+        StubURLProtocol.register(host: name) { _ in StubResponse(redirect: URL(string: "http://\(name)/latest")!) }
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let url = URL(string: "https://\(name)/latest")!
+        await #expect(throws: (any Error).self) { try await downloader().metadata(of: url, ifNoneMatch: nil) }
+        await #expect(throws: (any Error).self) {
+            try await downloader().download(from: url, to: file, resumeFrom: 0, ifRange: nil) { _ in }
+        }
+        #expect(StubURLProtocol.requests(host: name).count < 100)
     }
 
     @Test("A file of several megabytes arrives complete")
