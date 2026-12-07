@@ -149,7 +149,7 @@ struct URLSessionDownloaderTests {
         #expect(try Data(contentsOf: file).isEmpty)
     }
 
-    @Test("A redirect from https to http is refused, a redirect to https is followed")
+    @Test("A redirect to http on another host is refused, a redirect to https is followed")
     func redirects() async throws {
         let target = host(), source = host(), weak = host()
         StubURLProtocol.register(host: target, server())
@@ -163,6 +163,55 @@ struct URLSessionDownloaderTests {
             try await downloader().download(from: URL(string: "https://\(weak)/a")!, to: file, resumeFrom: 0, ifRange: nil) { _ in }
         }
         await #expect(throws: DownloadError.self) { try await downloader().metadata(of: URL(string: "https://\(weak)/a")!, ifNoneMatch: nil) }
+    }
+
+    @Test("A redirect to http on the same host is followed over https, for a download and for a question")
+    func sameHostHTTPRedirect() async throws {
+        let name = host()
+        let serve = server()
+        // As Geofabrik: the -latest file sends to the dated one with an http address on the same host.
+        StubURLProtocol.register(host: name) { request in
+            if request.url?.path == "/europe/norway-latest.osm.pbf" {
+                return StubResponse(redirect: URL(string: "http://\(name)/europe/norway-251206.osm.pbf")!)
+            }
+            return serve(request)
+        }
+        let file = try part()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let latest = URL(string: "https://\(name)/europe/norway-latest.osm.pbf")!
+        let info = try await downloader().download(from: latest, to: file, resumeFrom: 0, ifRange: nil) { _ in }
+        #expect(info.size == 40_000 && info.etag == "\"v1\"")
+        #expect(try Data(contentsOf: file) == data)
+        let answer = try await downloader().metadata(of: latest, ifNoneMatch: nil)
+        #expect(answer == .info(RemoteFileInfo(size: 40_000, etag: "\"v1\"", lastModified: "Mon, 01 Jan 2026 00:00:00 GMT")))
+        // Every request reached the server over https.
+        let requests = StubURLProtocol.requests(host: name)
+        #expect(requests.count == 4)
+        #expect(requests.allSatisfy { $0.url?.scheme == "https" })
+        #expect(requests.filter { $0.url?.path == "/europe/norway-251206.osm.pbf" }.count == 2)
+    }
+
+    @Test("The redirect policy: https is kept, http on the same host becomes https, anything else is refused")
+    func redirectPolicy() {
+        let origin = URL(string: "https://download.geofabrik.de/europe/norway-latest.osm.pbf")!
+        func secure(_ target: String, from: URL? = origin) -> String? {
+            RedirectPolicy.secureURL(for: URL(string: target)!, from: from)?.absoluteString
+        }
+        #expect(secure("https://other.example/a") == "https://other.example/a")
+        #expect(secure("http://download.geofabrik.de/europe/norway-251206.osm.pbf?x=1")
+            == "https://download.geofabrik.de/europe/norway-251206.osm.pbf?x=1")
+        #expect(secure("http://DOWNLOAD.geofabrik.de:80/a") == "https://DOWNLOAD.geofabrik.de/a")
+        #expect(secure("http://download.geofabrik.de:8080/a") == nil)
+        #expect(secure("http://other.example/a") == nil)
+        #expect(secure("http://geofabrik.de/a") == nil)
+        #expect(secure("ftp://download.geofabrik.de/a") == nil)
+        #expect(secure("http://download.geofabrik.de/a", from: URL(string: "http://download.geofabrik.de/b")!) == nil)
+        #expect(secure("http://download.geofabrik.de/a", from: nil) == nil)
+        var request = URLRequest(url: URL(string: "http://download.geofabrik.de/a")!)
+        request.setValue("bytes=10-", forHTTPHeaderField: "Range")
+        let followed = RedirectPolicy.follow(request, from: origin)
+        #expect(followed?.url?.absoluteString == "https://download.geofabrik.de/a")
+        #expect(followed?.value(forHTTPHeaderField: "Range") == "bytes=10-")
     }
 
     @Test("A file of several megabytes arrives complete")

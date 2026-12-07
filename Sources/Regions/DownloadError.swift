@@ -4,7 +4,8 @@ import Foundation
 public enum DownloadError: Error, Equatable, Sendable {
     /// The server answered with a status that is neither success nor, for a conditional question, "not modified".
     case httpStatus(Int, URL)
-    /// A redirect led from `https` to a weaker scheme; it is not followed.
+    /// A redirect led away from `https` (to `http` on another host, or to another scheme); it is not followed. A redirect to
+    /// `http` on the same host is followed over `https` instead.
     case insecureRedirect(URL)
     /// The response is not an HTTP response.
     case notHTTP

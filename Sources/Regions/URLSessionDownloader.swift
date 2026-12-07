@@ -3,8 +3,8 @@ import Foundation
 /// A ``Downloader`` that uses `URLSession`.
 ///
 /// It names the app to the server in the `User-Agent` header (Geofabrik asks for this), asks for the file as it is (no
-/// compression, so sizes and ranges mean bytes of the file), follows redirects but never from `https` to a weaker scheme, and
-/// writes what arrives to the local file as it arrives, so a file of a gigabyte or more is never held in memory. A download
+/// compression, so sizes and ranges mean bytes of the file), follows redirects but never leaves `https` (a redirect to `http`
+/// on the same host is followed over `https`, one to `http` on another host is refused: see `RedirectPolicy`), and writes what arrives to the local file as it arrives, so a file of a gigabyte or more is never held in memory. A download
 /// can be cancelled with the task that runs it.
 public struct URLSessionDownloader: Downloader {
     private let userAgent: String
@@ -95,10 +95,11 @@ public struct URLSessionDownloader: Downloader {
         response.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }.flatMap { $0 >= 0 ? $0 : nil }
     }
 
-    /// The error for a response that is not a success: a redirect to a weaker scheme that was refused, or the status.
+    /// The error for a response that is not a success: a redirect that was refused, or the status.
     fileprivate static func failure(for response: HTTPURLResponse, url: URL) -> DownloadError {
         if (300..<400).contains(response.statusCode), let location = response.value(forHTTPHeaderField: "Location"),
-            let target = URL(string: location, relativeTo: url), target.scheme?.lowercased() != "https"
+            let target = URL(string: location, relativeTo: url)?.absoluteURL,
+            RedirectPolicy.secureURL(for: target, from: response.url ?? url) == nil
         {
             return .insecureRedirect(target)
         }
@@ -106,22 +107,22 @@ public struct URLSessionDownloader: Downloader {
     }
 }
 
-/// Refuses a redirect from `https` to another scheme and remembers where it led.
+/// Follows a redirect as `RedirectPolicy` says, and remembers where a refused one led.
 ///
 /// `@unchecked Sendable`: `refused` is only read and written under the lock.
 private final class RedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var target: URL?
 
-    /// The weaker address a redirect led to, if one was refused.
+    /// The address a refused redirect led to, if one was refused.
     var refused: URL? { lock.lock(); defer { lock.unlock() }; return target }
 
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        if request.url?.scheme?.lowercased() == "https" {
-            completionHandler(request)
+        if let followed = RedirectPolicy.follow(request, from: response.url ?? task.currentRequest?.url) {
+            completionHandler(followed)
         } else {
             lock.lock(); target = request.url; lock.unlock()
             completionHandler(nil)
@@ -184,8 +185,8 @@ private final class StreamingDownload: NSObject, URLSessionDataDelegate, @unchec
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        if request.url?.scheme?.lowercased() == "https" {
-            completionHandler(request)
+        if let followed = RedirectPolicy.follow(request, from: response.url ?? task.currentRequest?.url) {
+            completionHandler(followed)
         } else {
             failure = DownloadError.insecureRedirect(request.url ?? response.url ?? URL(fileURLWithPath: "/"))
             completionHandler(nil)
