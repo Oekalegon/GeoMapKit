@@ -209,6 +209,7 @@ struct BuildCommandTests {
         counters.relationsStored = 1_030
         counters.multipolygonsAssembled = 800
         counters.multipolygonsIncomplete = 12
+        counters.multipolygonsWithRolesFromGeometry = 3
         counters.piecesOutsideCells = 77
         counters.featuresSkippedByProfile = 9_001
         let text = ReportFormatter.text(for: BuildCommandReport(
@@ -226,7 +227,7 @@ struct BuildCommandTests {
         #expect(text.contains("forest" + String(repeating: " ", count: 17) + "900"))
         #expect(text.contains("unknown(200)"))
         #expect(text.contains("42,000 stored, 300 suppressed"))
-        #expect(text.contains("800 assembled, 12 incomplete"))
+        #expect(text.contains("800 assembled (3 with roles from the geometry), 12 incomplete"))
         #expect(text.contains("pieces outside the cells: 77"))
         #expect(text.contains("features skipped by the profile: 9,001"))
         #expect(text.contains("extent: south"))

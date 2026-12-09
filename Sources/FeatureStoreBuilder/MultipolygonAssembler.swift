@@ -4,9 +4,13 @@ import Foundation
 /// Assembles the member ways of a `type=multipolygon` relation into polygons with holes.
 ///
 /// Outer and inner ways are joined separately into rings (see ``RingJoiner``). Each
-/// inner ring goes to the smallest outer ring that contains it. The result is all or
+/// inner ring goes to the smallest outer ring that contains it. When the members are all
+/// there but a chain stays open, the roles may not fit the geometry (a way marked inner
+/// that closes the outer edge): then all ways are joined at once, and a ring inside an
+/// even number of other rings is an outer ring and one inside an odd number a hole
+/// (counted in ``AssemblyReport/rolesFromGeometry``). The result is all or
 /// nothing: if the extract flags the relation as incomplete, a member way or node is
-/// missing, or any ring does not close, no polygon is produced. The joined rings and
+/// missing, or a ring does not close even with the roles ignored, no polygon is produced. The joined rings and
 /// chains come back as ``MultipolygonAssembly/outlines`` instead, to draw as lines and
 /// never to fill, because an open ring would force a guess about the inside.
 ///
@@ -26,6 +30,7 @@ enum MultipolygonAssembler {
         var report = AssemblyReport()
         var outerWays: [RingJoiner.Way] = []
         var innerWays: [RingJoiner.Way] = []
+        var allWays: [Int64: RingJoiner.Way] = [:]
         var seen = Set<Pair>()
         var sawOuter = false
         for member in members {
@@ -41,6 +46,7 @@ enum MultipolygonAssembler {
             }
             let way = RingJoiner.Way(id: member.wayID, nodeIDs: member.nodeIDs, points: points)
             if member.role == .outer { outerWays.append(way) } else { innerWays.append(way) }
+            allWays[member.wayID] = way
         }
 
         let outer = RingJoiner.join(outerWays)
@@ -51,6 +57,15 @@ enum MultipolygonAssembler {
         var outerRings = outer.rings.compactMap(Ring.init)
         var innerRings = inner.rings.compactMap(Ring.init)
         report.degenerateRings += (outer.rings.count - outerRings.count) + (inner.rings.count - innerRings.count)
+
+        // Roles that don't fit the geometry (a way marked inner that closes the outer edge): when the members are all there
+        // but a chain stays open, join every way at once and take each ring's role from how deeply it is nested.
+        if relationIsComplete, report.missingMembers == 0, report.unclosedChains > 0, sawOuter,
+            let rings = ringsIgnoringRoles(Array(allWays.values), report: &report)
+        {
+            outerRings = rings.outer
+            innerRings = rings.inner
+        }
 
         let complete = relationIsComplete && report.missingMembers == 0 && report.unclosedChains == 0 && sawOuter
             && !outerRings.isEmpty
@@ -76,6 +91,28 @@ enum MultipolygonAssembler {
             AssembledPolygon(outer: outerRings[index].points, inners: holes[index].map(\.points))
         }
         return MultipolygonAssembly(isComplete: true, polygons: polygons, outlines: [], report: report)
+    }
+
+    /// Joins all ways of a relation into rings without looking at their roles, and decides each ring's role from the
+    /// geometry: a ring inside an even number of other rings is an outer ring, one inside an odd number a hole (so an
+    /// island in a hole is an outer ring again).
+    ///
+    /// - Returns: The rings, or `nil` when a chain still does not close; then `report` is left as it was.
+    private static func ringsIgnoringRoles(
+        _ ways: [RingJoiner.Way], report: inout AssemblyReport
+    ) -> (outer: [Ring], inner: [Ring])? {
+        let joined = RingJoiner.join(ways)
+        guard joined.chains.isEmpty else { return nil }
+        let rings = joined.rings.compactMap(Ring.init)
+        var outer: [Ring] = [], inner: [Ring] = []
+        for (index, ring) in rings.enumerated() {
+            let depth = rings.indices.filter { $0 != index && rings[$0].contains(ring) }.count
+            if depth.isMultiple(of: 2) { outer.append(ring) } else { inner.append(ring) }
+        }
+        report.unclosedChains = 0
+        report.degenerateRings = joined.degenerate + (joined.rings.count - rings.count)
+        report.rolesFromGeometry = 1
+        return (outer, inner)
     }
 
     /// Whether an old-style multipolygon takes its tags from its outer way.
