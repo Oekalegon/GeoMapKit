@@ -10,4 +10,7 @@ struct AssemblyReport: Equatable {
     var missingMembers = 0
     /// Members listed twice with the same way and role.
     var duplicateMembers = 0
+    /// 1 when the rings closed only with the roles ignored, and outer rings and holes were told apart by how deeply they
+    /// are nested.
+    var rolesFromGeometry = 0
 }

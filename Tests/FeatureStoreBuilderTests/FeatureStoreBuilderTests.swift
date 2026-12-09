@@ -501,4 +501,34 @@ struct FeatureStoreBuilderTests {
         let ways = seen.filter { $0.0 == .ways }.map(\.1)
         #expect(ways.first == 0 && ways == ways.sorted() && ways.allSatisfy { $0 >= 0 && $0 < 1 })
     }
+
+    /// A forest whose outer edge is split over a way marked outer and a way marked inner, with a hole marked right.
+    private func misRoledForest() throws -> OSMExtract {
+        var world = SyntheticWorld()
+        world.node(1, 0.3, 0.3); world.node(2, 1.7, 0.3); world.node(3, 1.7, 1.7); world.node(4, 0.3, 1.7)
+        world.way(830, [1, 2, 3])
+        world.way(831, [3, 4, 1])
+        world.way(832, world.rectangle(first: 10, 0.8, 0.8, 1.2, 1.2))
+        world.relation(5_000, [(830, "outer", 1), (831, "inner", 1), (832, "inner", 1)], [("type", "multipolygon"), ("landuse", "forest")])
+        return try world.extract()
+    }
+
+    @Test("A multipolygon whose roles don't fit its geometry is stored, and the report counts it")
+    func rolesFromGeometry() throws {
+        let result = try FeatureStoreBuilder().build(from: try misRoledForest())
+        #expect(result.report.multipolygonsAssembled == 1 && result.report.multipolygonsIncomplete == 0)
+        #expect(result.report.multipolygonsWithRolesFromGeometry == 1)
+        let file = try FeatureStoreFile(data: result.data)
+        let forest = pieces(try features(file), type: .relation, id: 5_000)
+        #expect(!forest.isEmpty && forest.allSatisfy { $0.feature.kind == .area })
+    }
+
+    @Test("The area polygons used by the shore and town tests also take a multipolygon with wrong roles")
+    func areaPolygonsUseRolesFromGeometry() throws {
+        let found = AreaPolygons.collect(extract: try misRoledForest(), classifier: FeatureClassifier()) { classification, _ -> Bool? in
+            classification.kind == .area ? true : nil
+        }
+        let polygon = try #require(found.first?.polygon)
+        #expect(found.count == 1 && polygon.rings.count == 2, "the outer ring and its hole")
+    }
 }

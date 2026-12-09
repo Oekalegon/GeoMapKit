@@ -21,6 +21,9 @@ public struct BuildReport: Sendable, Equatable {
     public var relationsStored = 0
     /// Multipolygon relations assembled into polygons.
     public var multipolygonsAssembled = 0
+    /// Of ``multipolygonsAssembled``, those whose rings closed only with the member roles ignored: outer rings and holes were
+    /// told apart by how deeply they are nested (a way marked inner that closes the outer edge, for example).
+    public var multipolygonsWithRolesFromGeometry = 0
     /// Multipolygon relations that could not be assembled and are stored as outlines only.
     public var multipolygonsIncomplete = 0
     /// Polygons (outer rings with holes) over all assembled multipolygons.

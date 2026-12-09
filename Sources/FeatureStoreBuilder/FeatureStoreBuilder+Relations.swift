@@ -88,6 +88,7 @@ extension FeatureStoreBuilder {
         var classification = classifier.classify(ClassifierTagArray(tags), shape: .multipolygon)
         if assembly.isComplete {
             emitter.report.multipolygonsAssembled += 1
+            emitter.report.multipolygonsWithRolesFromGeometry += assembly.report.rolesFromGeometry
             emitter.report.polygons += assembly.polygons.count
             let rings = assembly.polygons.flatMap(\.rings)
             classification = WaterSize.adjusted(classification, rings: rings)

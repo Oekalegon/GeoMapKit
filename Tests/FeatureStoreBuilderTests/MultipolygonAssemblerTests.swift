@@ -256,4 +256,113 @@ struct MultipolygonAssemblerTests {
         #expect(result.isComplete && result.polygons.count == 1)
         #expect(result.polygons[0].inners.count == 225 && result.report.orphanInnerRings == 0)
     }
+
+    @Test("A way marked inner that closes the outer edge still gives the polygon, with roles from the geometry")
+    func wrongRoleClosesOuter() {
+        var spec = squareNodes(first: 1, 0.5, 0.5, 2.5, 2.5)
+        spec.merge(squareNodes(first: 11, 1, 1, 2, 2)) { a, _ in a }
+        let table = nodes(spec)
+        // The outer edge is split over an outer way and an inner way (as in OSM relation 16697273); the hole is right.
+        let members = [
+            member(10, .outer, [1, 2, 3], table), member(20, .inner, [3, 4, 1], table),
+            member(30, .inner, [11, 12, 13, 14, 11], table),
+        ]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(result.isComplete && result.polygons.count == 1 && result.outlines.isEmpty)
+        #expect(result.polygons[0].inners.count == 1)
+        #expect(Set(result.polygons[0].outer) == Set([1, 2, 3, 4].compactMap { table[$0] }))
+        #expect(signed(result.polygons[0].outer) > 0 && signed(result.polygons[0].inners[0]) < 0)
+        #expect(result.report.rolesFromGeometry == 1 && result.report.unclosedChains == 0)
+        #expect(MultipolygonAssembler.assemble(members: members.reversed(), relationIsComplete: true) == result)
+    }
+
+    @Test("With roles from the geometry, an island in a hole is an outer ring again, whatever its role says")
+    func rolesFromNesting() {
+        var spec = squareNodes(first: 1, 0.2, 0.2, 2.8, 2.8)       // shore
+        spec.merge(squareNodes(first: 11, 0.6, 0.6, 2.4, 2.4)) { a, _ in a }  // hole
+        spec.merge(squareNodes(first: 21, 1.2, 1.2, 1.8, 1.8)) { a, _ in a }  // island
+        spec.merge(squareNodes(first: 31, 1.4, 1.4, 1.6, 1.6)) { a, _ in a }  // pond in the island
+        let table = nodes(spec)
+        let members = [
+            member(10, .outer, [1, 2, 3], table), member(11, .inner, [3, 4, 1], table),
+            member(20, .outer, [11, 12, 13, 14, 11], table), member(30, .inner, [21, 22, 23, 24, 21], table),
+            member(40, .outer, [31, 32, 33, 34, 31], table),
+        ]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(result.isComplete && result.polygons.count == 2 && result.report.rolesFromGeometry == 1)
+        #expect(result.polygons.allSatisfy { $0.inners.count == 1 })
+        let largest = result.polygons.max { area($0.outer) < area($1.outer) }!
+        #expect(Set(largest.outer) == Set([1, 2, 3, 4].compactMap { table[$0] }))
+        #expect(Set(largest.inners[0]) == Set([11, 12, 13, 14].compactMap { table[$0] }))
+    }
+
+    @Test("A way listed both as outer and as inner is used once when the roles are ignored")
+    func sameWayInBothRoles() {
+        let table = nodes(squareNodes(first: 1, 1, 1, 2, 2))
+        let members = [
+            member(10, .outer, [1, 2, 3], table), member(20, .outer, [3, 4], table), member(20, .inner, [3, 4], table),
+            member(30, .inner, [4, 1], table),
+        ]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(result.isComplete && result.polygons.count == 1 && result.polygons[0].inners.isEmpty)
+        #expect(result.report.rolesFromGeometry == 1)
+    }
+
+    @Test("When the rings don't close even with the roles ignored, the relation stays incomplete")
+    func stillOpenWithoutRoles() {
+        let table = nodes(squareNodes(first: 1, 1, 1, 2, 2))
+        let members = [member(10, .outer, [1, 2, 3], table), member(20, .inner, [3, 4], table)]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(!result.isComplete && result.polygons.isEmpty && result.outlines.count == 2)
+        #expect(result.report.rolesFromGeometry == 0 && result.report.unclosedChains == 2)
+    }
+
+    @Test("Roles are not ignored when a member is missing")
+    func noRoleRepairWithMissingMember() {
+        let table = nodes(squareNodes(first: 1, 1, 1, 2, 2))
+        let members = [
+            member(10, .outer, [1, 2, 3], table), member(20, .inner, [3, 4, 1], table),
+            MultipolygonMember(wayID: 30, role: .inner, nodeIDs: [], points: nil),
+        ]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(!result.isComplete && result.report.rolesFromGeometry == 0)
+    }
+
+    @Test("With roles from the geometry, a hole touching the outer edge stays a hole, not a lobe of the outer ring")
+    func touchingHoleWithoutRoles() {
+        var spec = squareNodes(first: 1, 0.5, 0.5, 2.5, 2.5)
+        spec[5] = (1.0, 1.0)
+        spec[6] = (1.5, 0.9)
+        let table = nodes(spec)
+        // The hole 2-5-6-2 touches the outer edge at node 2, where the mis-roled way 30 starts.
+        let members = [
+            member(10, .outer, [1, 2], table), member(30, .inner, [2, 3, 4, 1], table),
+            member(15, .inner, [2, 5, 6], table), member(16, .inner, [6, 2], table),
+        ]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(result.isComplete && result.polygons.count == 1 && result.report.rolesFromGeometry == 1)
+        #expect(result.polygons[0].outer.count == 5 && result.polygons[0].inners.count == 1)
+        #expect(Set(result.polygons[0].inners[0]) == Set([2, 5, 6].compactMap { table[$0] }))
+        #expect(signed(result.polygons[0].outer) > 0 && signed(result.polygons[0].inners[0]) < 0)
+    }
+
+    @Test("When no usable ring is left with the roles ignored, the relation stays incomplete and its report is unchanged")
+    func noUsableRingWithoutRoles() {
+        var spec = squareNodes(first: 1, 1, 1, 2, 2)
+        spec.removeValue(forKey: 4)
+        let table = nodes(spec)
+        // Joined without roles this is 1-2-3-2-1: a spike out and back, with no area.
+        let members = [member(10, .outer, [1, 2], table), member(20, .inner, [2, 3, 2, 1], table)]
+        let result = MultipolygonAssembler.assemble(members: members, relationIsComplete: true)
+        #expect(!result.isComplete && result.report.rolesFromGeometry == 0 && result.report.unclosedChains > 0)
+    }
+
+    @Test("A ring that passes a point twice splits into simple loops; a spike is dropped")
+    func simpleLoops() {
+        let p = (0..<5).map { PackedPoint(longitude: Int32($0 % 2) * 10 + Int32($0), latitude: Int32($0) * 10) }
+        let loops = MultipolygonAssembler.simpleLoops([p[0], p[1], p[2], p[3], p[1], p[4], p[0]])
+        #expect(loops == [[p[1], p[2], p[3], p[1]], [p[0], p[1], p[4], p[0]]])
+        #expect(MultipolygonAssembler.simpleLoops([p[0], p[1], p[2], p[1], p[0]]).isEmpty)
+        #expect(MultipolygonAssembler.simpleLoops([p[0], p[1], p[2], p[0]]) == [[p[0], p[1], p[2], p[0]]])
+    }
 }
