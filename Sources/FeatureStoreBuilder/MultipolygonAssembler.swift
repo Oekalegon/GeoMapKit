@@ -6,7 +6,8 @@ import Foundation
 /// Outer and inner ways are joined separately into rings (see ``RingJoiner``). Each
 /// inner ring goes to the smallest outer ring that contains it. When the members are all
 /// there but a chain stays open, the roles may not fit the geometry (a way marked inner
-/// that closes the outer edge): then all ways are joined at once, and a ring inside an
+/// that closes the outer edge): then all ways are joined at once, rings that pass a node
+/// twice are split into simple loops, and a ring inside an
 /// even number of other rings is an outer ring and one inside an odd number a hole
 /// (counted in ``AssemblyReport/rolesFromGeometry``). The result is all or
 /// nothing: if the extract flags the relation as incomplete, a member way or node is
@@ -103,16 +104,47 @@ enum MultipolygonAssembler {
     ) -> (outer: [Ring], inner: [Ring])? {
         let joined = RingJoiner.join(ways)
         guard joined.chains.isEmpty else { return nil }
-        let rings = joined.rings.compactMap(Ring.init)
+        // Without roles, a hole that touches the outer edge can be joined into it as one
+        // self-touching ring; split such rings into simple loops so nesting can classify them.
+        let loops = joined.rings.flatMap(simpleLoops)
+        let rings = loops.compactMap(Ring.init)
+        guard !rings.isEmpty else { return nil }
+        // Every ring is tested against every other: O(n²) in the ring count, cheap per pair
+        // thanks to the bounding-box check, and only run for relations whose roles failed.
         var outer: [Ring] = [], inner: [Ring] = []
         for (index, ring) in rings.enumerated() {
             let depth = rings.indices.filter { $0 != index && rings[$0].contains(ring) }.count
             if depth.isMultiple(of: 2) { outer.append(ring) } else { inner.append(ring) }
         }
         report.unclosedChains = 0
-        report.degenerateRings = joined.degenerate + (joined.rings.count - rings.count)
+        report.degenerateRings = joined.degenerate + (loops.count - rings.count)
         report.rolesFromGeometry = 1
         return (outer, inner)
+    }
+
+    /// Splits a closed ring that passes the same point more than once into simple closed loops.
+    ///
+    /// Each repeat of a point closes the loop walked since its first visit. Loops with fewer
+    /// than four points (a spike out and back) are dropped.
+    ///
+    /// - Parameter ring: A closed ring; its first point is repeated at the end.
+    /// - Returns: Closed loops that each pass every point once.
+    static func simpleLoops(_ ring: [PackedPoint]) -> [[PackedPoint]] {
+        var loops: [[PackedPoint]] = []
+        var stack: [PackedPoint] = []
+        var seen: [PackedPoint: Int] = [:]
+        for point in ring.dropLast() {
+            if let start = seen[point] {
+                loops.append(Array(stack[start...]) + [point])
+                for removed in stack[(start + 1)...] { seen[removed] = nil }
+                stack.removeSubrange((start + 1)...)
+            } else {
+                seen[point] = stack.count
+                stack.append(point)
+            }
+        }
+        if let first = stack.first { loops.append(stack + [first]) }
+        return loops.filter { $0.count >= 4 }
     }
 
     /// Whether an old-style multipolygon takes its tags from its outer way.
