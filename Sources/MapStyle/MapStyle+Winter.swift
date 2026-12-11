@@ -18,7 +18,8 @@ extension MapStyle {
             let lightness = isWater ? hsl.lightness + (1 - hsl.lightness) * 0.25 : hsl.lightness + (1 - hsl.lightness) * 0.6
             return MapColor(hue: isWater ? hsl.hue : 215, saturation: isWater ? saturation : max(saturation, 0.25), lightness: lightness, alpha: hsl.alpha)
         }
-        return MapColor(hue: isWater ? hsl.hue : (hsl.saturation < 0.05 ? 0 : 215), saturation: saturation, lightness: hsl.lightness, alpha: hsl.alpha)
+        // Dark marks keep their hue (a brown path stays brownish), with a muted saturation; greys stay grey.
+        return MapColor(hue: hsl.hue, saturation: isWater ? saturation : hsl.saturation * 0.6, lightness: hsl.lightness, alpha: hsl.alpha)
     }
     .settingMajorRoads(fill: 0xC6C0B6, casing: 0x7C756A, trunkFill: 0xB1A79F, trunkCasing: 0x6C635A)
 }

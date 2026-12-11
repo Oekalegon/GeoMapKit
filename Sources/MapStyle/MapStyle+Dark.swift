@@ -3,7 +3,7 @@ extension MapStyle {
     /// dark grey, the water deep blue, and the labels and their halos swap places. Hues stay, a little less saturated.
     ///
     /// Lightness runs from 0.07 to 0.80 instead of the whole range: a black background gives no depth, and white text
-    /// that bright is glaring on a dark screen. Vivid colours (paths and tracks, not the blue of water) keep their saturation and are at least 0.45 light:
+    /// that bright is glaring on a dark screen. Vivid colours (the blue of water excepted) keep their saturation and are at least 0.45 light:
     /// turned over they would be barely lighter than the land. The major roads are set by hand, as muted grey-browns that
     /// stand out from the land without glowing.
     // `try!`: a failure to recolour the built-in style is a bug in this package, which the tests would show.

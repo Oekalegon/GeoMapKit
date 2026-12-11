@@ -163,18 +163,18 @@ extension MapStyle {
                 ]),
             // Sidewalks and crossings: part of the street, so fainter and thinner than the paths a runner chooses.
             .pavement: ClassStyle(
-                stroke: .line(0xE4B5A9, ZoomValue((15, 0.5), (18, 1.2))), visibleZoom: 15...24, layer: 38),
+                stroke: .line(0xD4BFB9, ZoomValue((15, 0.5), (18, 1.2))), visibleZoom: 15...24, layer: 38),
             .cliff: ClassStyle(
                 stroke: .line(0x8C8279, ZoomValue((13, 0.8), (17, 1.6))), visibleZoom: 13...24, layer: 26),
             .track: ClassStyle(
-                stroke: .line(0x8B5A2B, ZoomValue((12, 1.0), (16, 2.0)), dash: [6, 2]),
-                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x6B4420), priority: 8, visibleZoom: 15...24),
+                stroke: .line(0x6E5B48, ZoomValue((12, 1.0), (16, 2.0)), dash: [6, 2]),
+                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x554537), priority: 8, visibleZoom: 15...24),
                 visibleZoom: 12...24, layer: 40,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.5), (16, 1.2)))),
                 tunnel: TunnelStyle(opacity: 0.45)),
             .path: ClassStyle(
-                stroke: .line(0xD2381C, ZoomValue((12, 1.0), (16, 2.0)), dash: [3, 2]),
-                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0xA02A14), priority: 8, visibleZoom: 16...24),
+                stroke: .line(0x9B5E53, ZoomValue((12, 1.0), (16, 2.0)), dash: [3, 2]),
+                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x76473E), priority: 8, visibleZoom: 16...24),
                 visibleZoom: 12...24, layer: 41,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.5), (16, 1.2)))),
                 tunnel: TunnelStyle(opacity: 0.45)),
