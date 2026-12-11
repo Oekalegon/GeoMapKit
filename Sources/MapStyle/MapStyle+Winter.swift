@@ -10,8 +10,8 @@ extension MapStyle {
         let isWater = hsl.saturation > 0.2 && (170...250).contains(hsl.hue)
         // Vivid colours are the marks on the snow (roads, paths, route lines): they keep most of their colour and all
         // of their lightness, or a yellow road would melt into the white land around it.
-        let isVivid = hsl.saturation >= 0.6 && !isWater
-        let saturation = isWater ? hsl.saturation * 0.85 : (isVivid ? hsl.saturation * 0.7 : hsl.saturation * 0.3)
+        let isVivid = hsl.saturation >= 0.4 && hsl.lightness < 0.8 && !isWater
+        let saturation = isWater ? hsl.saturation * 0.85 : (isVivid ? hsl.saturation * 0.5 : hsl.saturation * 0.3)
         if isVivid { return MapColor(hue: hsl.hue, saturation: saturation, lightness: hsl.lightness, alpha: hsl.alpha) }
         if hsl.lightness > 0.7 {
             // Snow: nearer white, tinted blue; water stays a little darker than the snow around it.

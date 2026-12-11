@@ -10,7 +10,7 @@ extension MapStyle {
         let hsl = colour.hsl
         let turned = 0.07 + 0.73 * (1 - hsl.lightness)
         // Blues are the water, which is darker than the land here.
-        if hsl.saturation >= 0.6, !(170...250).contains(hsl.hue) {
+        if hsl.saturation >= 0.4, hsl.lightness < 0.8, !(170...250).contains(hsl.hue) {
             return MapColor(hue: hsl.hue, saturation: hsl.saturation, lightness: max(turned, 0.45), alpha: hsl.alpha)
         }
         return MapColor(hue: hsl.hue, saturation: hsl.saturation * 0.75, lightness: turned, alpha: hsl.alpha)
