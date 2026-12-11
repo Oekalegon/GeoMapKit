@@ -8,7 +8,7 @@ import FeatureStore
 /// for drawing is `lanes`, which feeds ``LineWidth/resolved(atZoom:metresPerPoint:lanes:)``.
 ///
 /// ``standard`` is the style for iOS, iPadOS and macOS; ``watch`` is the reduced,
-/// high-contrast style for the Watch.
+/// high-contrast style for the Watch. ``dark`` and ``winter`` are ``standard`` in other colours.
 public struct MapStyle: Sendable, Equatable {
     /// The amount added to the layers of a class for its bridges, so they are drawn after all lines on the ground. Class layers
     /// stay below it.

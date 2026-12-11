@@ -1,7 +1,8 @@
 import AppKit
+import GeoCore
 import SwiftUI
 
-/// The command line of the viewer: `[file.gmk | manifest.json | folder] [--zoom Z] [--style standard|watch] [--watch-size] [--pan EAST,SOUTH] [--snapshot out.png]`.
+/// The command line of the viewer: `[file.gmk | manifest.json | folder] [--zoom Z] [--center LAT,LON] [--style standard|watch|dark|winter] [--watch-size] [--pan EAST,SOUTH] [--snapshot out.png]`.
 ///
 /// `--snapshot` writes the window content to a PNG after the map has been drawn and quits, so the view can be
 /// checked without a screen recording permission.
@@ -13,6 +14,8 @@ struct ViewerOptions {
     var snapshot: String?
     /// Moves the view by this many points (east, south) in small steps before the snapshot, to test panning.
     var pan: (x: Double, y: Double)?
+    /// Where to start, instead of the middle of the store.
+    var center: Coordinate?
 
     init(arguments: [String]) {
         var index = 0
@@ -21,7 +24,11 @@ struct ViewerOptions {
             func value() -> String? { index + 1 < arguments.count ? arguments[index + 1] : nil }
             switch argument {
             case "--zoom": zoom = value().flatMap(Double.init); index += 1
-            case "--style": style = value().flatMap { $0 == "watch" ? .watch : .standard }; index += 1
+            case "--style": style = value().flatMap { ViewerView.StyleChoice(rawValue: $0.capitalized) ?? .standard }; index += 1
+            case "--center":
+                let parts = value()?.split(separator: ",").compactMap { Double($0) } ?? []
+                if parts.count == 2 { center = Coordinate(latitude: parts[0], longitude: parts[1]) }
+                index += 1
             case "--snapshot": snapshot = value(); index += 1
             case "--pan":
                 let parts = value()?.split(separator: ",").compactMap { Double($0) } ?? []

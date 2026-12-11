@@ -14,6 +14,8 @@ struct ViewerView: View {
     enum StyleChoice: String, CaseIterable, Identifiable {
         case standard = "Standard"
         case watch = "Watch"
+        case dark = "Dark"
+        case winter = "Winter"
         case file = "File"
         var id: String { rawValue }
     }
@@ -47,6 +49,8 @@ struct ViewerView: View {
         switch choice {
         case .standard: return .standard
         case .watch: return .watch
+        case .dark: return .dark
+        case .winter: return .winter
         case .file: return customStyle ?? .standard
         }
     }
@@ -91,6 +95,7 @@ struct ViewerView: View {
         .task {
             if let path = options.path { loadStore(path) }
             if let zoom = options.zoom { self.zoom = zoom }
+            if let start = options.center { center = start }
             if let style = options.style { choice = style }
             watchSize = options.watchSize
             if let pan = options.pan { await scriptedPan(pan) }

@@ -140,41 +140,41 @@ extension MapStyle {
                 tunnel: TunnelStyle(opacity: 0.5, dash: [4, 3])),
             .roadMajor: ClassStyle(
                 stroke: StrokeStyle(
-                    color: .color(0xFDD27F),
+                    color: .color(0xCEC3AE),
                     width: LineWidth(
                         points: ZoomValue((8, 0.8), (12, 1.8), (16, 3.5)),
                         ground: GroundWidth(metresPerLane: 3, defaultLanes: 2)),
-                    casing: .init(color: .color(0xB8862E), extraPoints: ZoomValue((10, 0.3), (14, 0.7), (18, 1.5)))),
+                    casing: .init(color: .color(0x847862), extraPoints: ZoomValue((10, 0.3), (14, 0.7), (18, 1.5)))),
                 label: LabelStyle(size: .constant(10), color: MapColor(hex: 0x555555), priority: 15, visibleZoom: 12...24),
                 layer: 31, casingLayer: 29,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.6), (16, 1.8)))),
                 tunnel: TunnelStyle(opacity: 0.5, dash: [5, 3]),
-                // Motorways and trunk roads are the roads that matter at low zoom: wider, orange-red, drawn above the other major roads.
+                // Motorways and trunk roads are the roads that matter at low zoom: wider, a little darker and warmer than the other major roads. The roads are nearly grey (2026-12-11, a quarter of the saturation they had): vivid roads shouted over the paths and the labels.
                 variants: [
                     StyleVariant(
                         name: "Motorways and trunk roads", subclasses: ["motorway", "trunk", "motorway_link", "trunk_link"],
                         stroke: StrokeStyle(
-                            color: .color(0xF2A35E),
+                            color: .color(0xBAA796),
                             width: LineWidth(
                                 points: ZoomValue((8, 1.3), (12, 2.4), (16, 4.2)),
                                 ground: GroundWidth(metresPerLane: 3, defaultLanes: 2)),
-                            casing: .init(color: .color(0xA8641E), extraPoints: ZoomValue((10, 0.4), (14, 0.9), (18, 1.7)))),
+                            casing: .init(color: .color(0x746352), extraPoints: ZoomValue((10, 0.4), (14, 0.9), (18, 1.7)))),
                         layer: 32)
                 ]),
             // Sidewalks and crossings: part of the street, so fainter and thinner than the paths a runner chooses.
             .pavement: ClassStyle(
-                stroke: .line(0xE4B5A9, ZoomValue((15, 0.5), (18, 1.2))), visibleZoom: 15...24, layer: 38),
+                stroke: .line(0xD4BFB9, ZoomValue((15, 0.5), (18, 1.2))), visibleZoom: 15...24, layer: 38),
             .cliff: ClassStyle(
                 stroke: .line(0x8C8279, ZoomValue((13, 0.8), (17, 1.6))), visibleZoom: 13...24, layer: 26),
             .track: ClassStyle(
-                stroke: .line(0x8B5A2B, ZoomValue((12, 1.0), (16, 2.0)), dash: [6, 2]),
-                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x6B4420), priority: 8, visibleZoom: 15...24),
+                stroke: .line(0x6E5B48, ZoomValue((12, 1.0), (16, 2.0)), dash: [6, 2]),
+                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x554537), priority: 8, visibleZoom: 15...24),
                 visibleZoom: 12...24, layer: 40,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.5), (16, 1.2)))),
                 tunnel: TunnelStyle(opacity: 0.45)),
             .path: ClassStyle(
-                stroke: .line(0xD2381C, ZoomValue((12, 1.0), (16, 2.0)), dash: [3, 2]),
-                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0xA02A14), priority: 8, visibleZoom: 16...24),
+                stroke: .line(0x9B5E53, ZoomValue((12, 1.0), (16, 2.0)), dash: [3, 2]),
+                label: LabelStyle(size: .constant(8.5), color: MapColor(hex: 0x76473E), priority: 8, visibleZoom: 16...24),
                 visibleZoom: 12...24, layer: 41,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.5), (16, 1.2)))),
                 tunnel: TunnelStyle(opacity: 0.45)),
