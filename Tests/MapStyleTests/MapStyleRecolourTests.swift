@@ -5,15 +5,15 @@ import Testing
 
 @Suite("Recoloured styles")
 struct MapStyleRecolourTests {
-    @Test func identityKeepsTheStyleButItsName() {
-        let copy = MapStyle.standard.recoloured(name: "Copy") { $0 }
+    @Test func identityKeepsTheStyleButItsName() throws {
+        let copy = try MapStyle.standard.recoloured(name: "Copy") { $0 }
         var expected = MapStyle.standard
         expected.name = "Copy"
         #expect(copy == expected)
     }
 
-    @Test func everyColourIsPassedThrough() {
-        let style = MapStyle.standard.recoloured(name: "Red") { MapColor(red: 1, green: 0, blue: 0, alpha: $0.alpha) }
+    @Test func everyColourIsPassedThrough() throws {
+        let style = try MapStyle.standard.recoloured(name: "Red") { MapColor(red: 1, green: 0, blue: 0, alpha: $0.alpha) }
         #expect(style.background == MapColor(hex: 0xFF0000))
         #expect(style.style(for: .sea)?.fill?.color.value(atZoom: 10) == MapColor(hex: 0xFF0000))
         // The tint of military land is translucent, and stays so.
@@ -61,5 +61,28 @@ struct MapStyleRecolourTests {
             let back = MapColor(hue: hsl.hue, saturation: hsl.saturation, lightness: hsl.lightness)
             #expect(abs(back.red - colour.red) < 1e-9 && abs(back.green - colour.green) < 1e-9 && abs(back.blue - colour.blue) < 1e-9)
         }
+    }
+
+    @Test func nestedColoursAreRecolouredToo() throws {
+        let style = try MapStyle.standard.recoloured(name: "Red") { MapColor(red: 1, green: 0, blue: 0, alpha: $0.alpha) }
+        let text = String(decoding: try style.jsonData(), as: UTF8.self)
+        // Labels, halos, casings, bridges, tunnels and variants are all in the document: every colour in it is red.
+        let colours = text.matches(of: /"#([0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?"/).map { String($0.output.1).uppercased() }
+        #expect(colours.count > 100)
+        #expect(colours.allSatisfy { $0 == "FF0000" })
+    }
+
+    @Test(arguments: [MapStyle.dark, MapStyle.winter])
+    func newStylesDifferFromStandard(style: MapStyle) {
+        #expect(style != MapStyle.standard && style.name != MapStyle.standard.name)
+        #expect(style.background != MapStyle.standard.background)
+    }
+
+    /// The marks on the map must stay readable on the ground, whatever the colours.
+    @Test(arguments: [MapStyle.dark, MapStyle.winter])
+    func roadsStandOutFromTheLand(style: MapStyle) throws {
+        let road = try #require(style.style(for: .roadMajor)?.stroke?.color.value(atZoom: 14))
+        let land = try #require(style.style(for: .landcover)?.fill?.color.value(atZoom: 14))
+        #expect(abs(road.hsl.lightness - land.hsl.lightness) > 0.12)
     }
 }

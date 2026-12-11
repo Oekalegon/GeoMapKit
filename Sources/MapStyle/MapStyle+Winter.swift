@@ -4,7 +4,8 @@ extension MapStyle {
     ///
     /// Light, muted colours (the ground) move towards a bluish white; vivid ones (roads, paths) keep most of their colour and
     /// lightness, and dark ones (lines, labels) only lose saturation, so the marks on the snow keep their contrast.
-    public static let winter = standard.recoloured(name: "Winter") { colour in
+    // `try!`: a failure to recolour the built-in style is a bug in this package, which the tests would show.
+    public static let winter = try! standard.recoloured(name: "Winter") { colour in
         let hsl = colour.hsl
         let isWater = hsl.saturation > 0.2 && (170...250).contains(hsl.hue)
         // Vivid colours are the marks on the snow (roads, paths, route lines): they keep most of their colour and all

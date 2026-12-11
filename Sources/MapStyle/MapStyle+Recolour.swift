@@ -4,29 +4,30 @@ extension MapStyle {
     /// A copy of the style with every colour passed through `transform`, under another name.
     ///
     /// Backgrounds, fills, strokes and their casings, labels and their halos, points, variants, bridges and tunnels
-    /// are all recoloured, since the style is written to its JSON form and every colour in the document is replaced.
-    /// Widths, zoom ranges and layers stay as they are, so the result draws the same features in the same order, only
-    /// in other colours. The built-in ``dark`` and ``winter`` styles are made this way from ``standard``.
+    /// are all recoloured, since the style is written to its JSON form and every quoted `"#RRGGBB"` or `"#RRGGBBAA"`
+    /// in the document is replaced. That includes a text that only looks like a colour (a style name or a tag value
+    /// of `"#ABCDEF"`), which no built-in style has. Widths, zoom ranges and layers stay as they are, so the result draws
+    /// the same features in the same order, only in other colours. The built-in ``dark`` and ``winter`` styles are made
+    /// this way from ``standard``.
     ///
     /// - Parameters:
     ///   - name: The new style's name.
     ///   - transform: Maps each colour; its opacity is passed in and may be kept or changed.
     /// - Returns: The recoloured style.
-    public func recoloured(name: String, _ transform: (MapColor) -> MapColor) -> MapStyle {
-        // A style the model itself wrote reads back, and a colour is always a quoted "#RRGGBB" or "#RRGGBBAA".
-        guard let data = try? jsonData(), var text = String(data: data, encoding: .utf8),
-            let colours = try? NSRegularExpression(pattern: "\"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\"")
-        else { return self }
+    /// - Throws: ``MapStyleError`` if the style can't be written as JSON and read back, which is a bug in this package.
+    public func recoloured(name: String, _ transform: (MapColor) -> MapColor) throws -> MapStyle {
+        var text = String(decoding: try jsonData(), as: UTF8.self)
+        let colours = try NSRegularExpression(pattern: "\"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\"")
         let range = NSRange(text.startIndex..., in: text)
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
         for match in colours.matches(in: text, range: range).reversed() {
-            guard let found = Range(match.range, in: text),
-                let colour = try? JSONDecoder().decode(MapColor.self, from: Data(text[found].utf8)),
-                let replacement = try? JSONEncoder().encode(transform(colour)),
-                let replacementText = String(data: replacement, encoding: .utf8)
-            else { continue }
-            text.replaceSubrange(found, with: replacementText)
+            guard let found = Range(match.range, in: text) else { continue }
+            let colour = try decoder.decode(MapColor.self, from: Data(text[found].utf8))
+            let replacement = try encoder.encode(transform(colour))
+            text.replaceSubrange(found, with: String(decoding: replacement, as: UTF8.self))
         }
-        guard var style = try? MapStyle(json: Data(text.utf8)) else { return self }
+        var style = try MapStyle(json: Data(text.utf8))
         style.name = name
         return style
     }
