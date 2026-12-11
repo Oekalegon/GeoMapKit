@@ -85,4 +85,20 @@ struct MapStyleRecolourTests {
         let land = try #require(style.style(for: .landcover)?.fill?.color.value(atZoom: 14))
         #expect(abs(road.hsl.lightness - land.hsl.lightness) > 0.12)
     }
+
+    @Test func majorRoadsAreSetByHandIncludingTheTrunkVariant() throws {
+        let road = try #require(MapStyle.dark.style(for: .roadMajor))
+        #expect(road.stroke?.color.value(atZoom: 14) == MapColor(hex: 0x9E8961))
+        #expect(road.stroke?.casing?.color.value(atZoom: 14) == MapColor(hex: 0x645A4A))
+        let trunk = try #require(MapStyle.winter.style(for: .roadMajor, variant: 0))
+        #expect(trunk.stroke?.color.value(atZoom: 14) == MapColor(hex: 0xB1A79F))
+        #expect(trunk.stroke?.casing?.color.value(atZoom: 14) == MapColor(hex: 0x6C635A))
+    }
+
+    /// Roads are nearly grey in every style, which is what the muted look is.
+    @Test(arguments: [MapStyle.standard, MapStyle.dark, MapStyle.winter])
+    func majorRoadsAreMuted(style: MapStyle) throws {
+        let road = try #require(style.style(for: .roadMajor)?.stroke?.color.value(atZoom: 14))
+        #expect(road.hsl.saturation < 0.35)
+    }
 }

@@ -140,25 +140,25 @@ extension MapStyle {
                 tunnel: TunnelStyle(opacity: 0.5, dash: [4, 3])),
             .roadMajor: ClassStyle(
                 stroke: StrokeStyle(
-                    color: .color(0xDEC89E),
+                    color: .color(0xCEC3AE),
                     width: LineWidth(
                         points: ZoomValue((8, 0.8), (12, 1.8), (16, 3.5)),
                         ground: GroundWidth(metresPerLane: 3, defaultLanes: 2)),
-                    casing: .init(color: .color(0x967D50), extraPoints: ZoomValue((10, 0.3), (14, 0.7), (18, 1.5)))),
+                    casing: .init(color: .color(0x847862), extraPoints: ZoomValue((10, 0.3), (14, 0.7), (18, 1.5)))),
                 label: LabelStyle(size: .constant(10), color: MapColor(hex: 0x555555), priority: 15, visibleZoom: 12...24),
                 layer: 31, casingLayer: 29,
                 bridge: BridgeStyle(casing: .init(color: .color(0x4F4F4F), extraPoints: ZoomValue((12, 0.6), (16, 1.8)))),
                 tunnel: TunnelStyle(opacity: 0.5, dash: [5, 3]),
-                // Motorways and trunk roads are the roads that matter at low zoom: wider, a muted orange, drawn above the other major roads. The roads are half as saturated as they were (2026-12-11): vivid roads shouted over the paths and the labels.
+                // Motorways and trunk roads are the roads that matter at low zoom: wider, a little darker and warmer than the other major roads. The roads are nearly grey (2026-12-11, a quarter of the saturation they had): vivid roads shouted over the paths and the labels.
                 variants: [
                     StyleVariant(
                         name: "Motorways and trunk roads", subclasses: ["motorway", "trunk", "motorway_link", "trunk_link"],
                         stroke: StrokeStyle(
-                            color: .color(0xCDA583),
+                            color: .color(0xBAA796),
                             width: LineWidth(
                                 points: ZoomValue((8, 1.3), (12, 2.4), (16, 4.2)),
                                 ground: GroundWidth(metresPerLane: 3, defaultLanes: 2)),
-                            casing: .init(color: .color(0x866440), extraPoints: ZoomValue((10, 0.4), (14, 0.9), (18, 1.7)))),
+                            casing: .init(color: .color(0x746352), extraPoints: ZoomValue((10, 0.4), (14, 0.9), (18, 1.7)))),
                         layer: 32)
                 ]),
             // Sidewalks and crossings: part of the street, so fainter and thinner than the paths a runner chooses.

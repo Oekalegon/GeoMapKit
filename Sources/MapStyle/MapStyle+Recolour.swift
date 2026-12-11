@@ -33,6 +33,31 @@ extension MapStyle {
     }
 }
 
+extension MapStyle {
+    /// A copy with the colours of the major roads and of the motorways and trunk roads (the variant of `roadMajor`) set.
+    ///
+    /// The roads of ``standard`` are nearly grey, so no rule over a colour's saturation can tell them from the ground; the
+    /// styles made from it set their roads by hand instead.
+    ///
+    /// - Parameters:
+    ///   - fill: The line colour of a major road, as a `0xRRGGBB` value.
+    ///   - casing: Its outline.
+    ///   - trunkFill: The line colour of a motorway or trunk road.
+    ///   - trunkCasing: Its outline.
+    func settingMajorRoads(fill: UInt32, casing: UInt32, trunkFill: UInt32, trunkCasing: UInt32) -> MapStyle {
+        var style = self
+        guard var road = style.classes[.roadMajor] else { return self }
+        road.stroke?.color = .color(fill)
+        road.stroke?.casing?.color = .color(casing)
+        for index in road.variants.indices where road.variants[index].stroke != nil {
+            road.variants[index].stroke?.color = .color(trunkFill)
+            road.variants[index].stroke?.casing?.color = .color(trunkCasing)
+        }
+        style.classes[.roadMajor] = road
+        return style
+    }
+}
+
 extension MapColor {
     /// The colour as hue (0...360), saturation and lightness (both 0...1), with its opacity.
     var hsl: (hue: Double, saturation: Double, lightness: Double, alpha: Double) {
