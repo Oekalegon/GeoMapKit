@@ -95,6 +95,7 @@ struct ViewerView: View {
         .task {
             if let path = options.path { loadStore(path) }
             if let zoom = options.zoom { self.zoom = zoom }
+            if let start = options.center { center = start }
             if let style = options.style { choice = style }
             watchSize = options.watchSize
             if let pan = options.pan { await scriptedPan(pan) }
