@@ -32,6 +32,17 @@ struct MapEditingTests {
         #expect(abs(back.latitude - place.latitude) < 1e-9 && abs(back.longitude - place.longitude) < 1e-9)
     }
 
+    @Test("On a turned map a tap gives the coordinate drawn under it")
+    func turned() {
+        let turned = MapViewport(center: Coordinate(latitude: 60, longitude: 10), zoom: 12, width: 800, height: 600, bearing: 90)
+        let place = Coordinate(latitude: 60.005, longitude: 10.01)
+        let point = turned.screenPoint(for: place)
+        let back = MapView.coordinate(at: CGPoint(x: point.x, y: point.y), in: turned)
+        #expect(abs(back.latitude - place.latitude) < 1e-9 && abs(back.longitude - place.longitude) < 1e-9)
+        // East is up when the top of the view faces east.
+        #expect(point.y < 300)
+    }
+
     @Test("A tap across the antimeridian gives a longitude within -180...180")
     func wrapped() {
         let east = MapViewport(center: Coordinate(latitude: 0, longitude: 179.99), zoom: 12, width: 800, height: 600)

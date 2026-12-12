@@ -62,6 +62,10 @@ public struct PathRouter: Sendable {
 
     /// The shortest way along the network from `start` to `end`.
     ///
+    /// The search visits every node within its limit, so its cost grows with the distance between the two places: a few
+    /// hundred metres take a moment, tens of kilometres in a city many thousands of nodes. Call it off the main actor; the
+    /// router is `Sendable` and keeps no state between calls.
+    ///
     /// - Returns: `nil` when either place lies farther than ``snapDistance`` from a path, or no way is found within the limit of
     ///   the search.
     public func path(from start: Coordinate, to end: Coordinate) -> Path? {
