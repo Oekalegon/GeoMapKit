@@ -78,13 +78,14 @@ public enum CopernicusDEM {
 
     /// Downloads `cell`'s file (about 10 to 40 MB) to `destination`, replacing what is there.
     ///
-    /// - Returns: `false` when the square has no file, being all sea; `destination` is then left alone.
+    /// - Returns: `false` when the square has no file, being all sea (the registry answers 404); `destination` is then
+    ///   left alone. Any other failure throws, so that a passing error isn't taken for sea, which an app may remember.
     /// - Throws: ``DownloadError``, or what the session or moving the file throws.
     public static func download(_ cell: Cell, to destination: URL, session: URLSession = .shared) async throws -> Bool {
         let (temporary, response) = try await session.download(from: cell.url)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-        // A square without a file: Amazon's registry answers 404 (and 403 where listing isn't allowed).
-        if status == 404 || status == 403 {
+        // A square without a file: Amazon's registry answers 404.
+        if status == 404 {
             try? FileManager.default.removeItem(at: temporary)
             return false
         }

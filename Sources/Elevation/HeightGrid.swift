@@ -137,7 +137,10 @@ public struct HeightGrid: Sendable, Equatable {
         let version = Int(integer(4, 2))
         guard version == Self.version else { throw ReadError.unknownVersion(version) }
         let rows = Int(integer(6, 4)), columns = Int(integer(10, 4))
-        guard rows >= 2, columns >= 2, rows * columns <= 100_000_000 else { throw ReadError.corrupt }
+        // Each on its own first: two 32-bit counts multiplied can overflow.
+        guard (2...100_000_000).contains(rows), (2...100_000_000).contains(columns), rows * columns <= 100_000_000 else {
+            throw ReadError.corrupt
+        }
         let doubles = (0..<4).map { Double(bitPattern: integer(14 + $0 * 8, 8)) }
         let packed: [UInt8]
         do {

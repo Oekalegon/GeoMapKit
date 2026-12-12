@@ -206,6 +206,9 @@ struct ElevationTests {
         #expect(abs((back.height(at: place) ?? 0) - (raster.height(at: place) ?? 0)) < 1)
         #expect(data.count < grid.rows * grid.columns * 2, "smaller than the samples")
         #expect(throws: HeightGrid.ReadError.notHeightGrid) { try HeightGrid(data: Data("not a grid at all, no".utf8)) }
+        var huge = data
+        huge.replaceSubrange(6..<14, with: [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+        #expect(throws: HeightGrid.ReadError.corrupt) { try HeightGrid(data: huge) }
         var later = data
         later[4] = 9
         #expect(throws: HeightGrid.ReadError.unknownVersion(9)) { try HeightGrid(data: later) }
