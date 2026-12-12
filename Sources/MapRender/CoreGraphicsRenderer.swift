@@ -77,7 +77,9 @@ public struct CoreGraphicsRenderer: MapRenderer {
 
     // MARK: Overlays
 
-    private func drawOverlays(_ items: [OverlayItem], in context: CGContext) {
+    /// Draws overlay items alone, as a scene draws them over the map: for a layer drawn over the map image, such as a map view's
+    /// live overlays. The context is in screen points, origin top-left, y down.
+    public func drawOverlays(_ items: [OverlayItem], in context: CGContext) {
         for item in items {
             switch item {
             case .line(let line): strokeOverlay(line.points, style: line.style, in: context)

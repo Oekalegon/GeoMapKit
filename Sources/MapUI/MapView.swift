@@ -21,6 +21,9 @@ import SwiftUI
 ///
 /// Overlays (a route, tracks, markers: see ``MapOverlay``) are drawn into the same image, over the map features and under the labels, so
 /// they are for what changes rarely; a change of the list of overlay ids draws a new image, and the old one stays on screen until then.
+/// What changes while the user works on it, such as a line being drawn, goes in the live overlays instead (`View.mapLiveOverlays(_:)`),
+/// drawn over the image with every frame. A tap or click can be given its coordinate with `View.onMapTap(perform:)`, for drawing
+/// on the map (IOS-161).
 ///
 /// The data credit is drawn over the map, in the corner of the view, as the style's `attribution` setting says.
 ///
@@ -47,6 +50,8 @@ public struct MapView: View {
     #endif
     @Environment(\.displayScale) private var displayScale
     @Environment(\.mapScaleRuler) private var scaleRuler
+    @Environment(\.mapTapAction) private var tapAction
+    @Environment(\.mapLiveOverlays) private var liveOverlays
     #if !os(watchOS)
     /// When a ruler that shows after moving is on screen; it follows the changes of the map (see ``ScaleRulerVisibility``).
     @State private var ruler = ScaleRulerPresenter()
@@ -138,6 +143,8 @@ public struct MapView: View {
                         .padding(6).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(8)
                 }
             }
+            // Over the image and its labels, for the viewport of this moment: a line being edited follows the map and every change.
+            .overlay { MapLiveLayer(overlays: liveOverlays, viewport: viewport) }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
             .overlay(alignment: .bottomTrailing) { attributionLabel }
@@ -150,6 +157,9 @@ public struct MapView: View {
             .accessibilityElement()
             .accessibilityLabel("Map")
             .gesture(pan(in: geometry.size))
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                tapAction?.perform(Self.coordinate(at: tap.location, in: viewport))
+            })
             #if !os(watchOS)
             .gesture(pinch())
             .simultaneousGesture(rotate())
@@ -210,6 +220,11 @@ public struct MapView: View {
                 dragStart = nil
                 updateInteracting()
             }
+    }
+
+    /// The coordinate under a point of the view, as a tap gives it: wrapped like a panned centre.
+    static func coordinate(at point: CGPoint, in viewport: MapViewport) -> Coordinate {
+        normalized(viewport.coordinate(at: ScreenPoint(x: point.x, y: point.y)))
     }
 
     /// Keeps a panned centre valid: the latitude stays within the Web Mercator limit, and a longitude past ±180° wraps.
