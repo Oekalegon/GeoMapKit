@@ -95,3 +95,13 @@ extension MapColor {
         self.init(red: red + match, green: green + match, blue: blue + match, alpha: alpha)
     }
 }
+
+extension MapStyle {
+    /// A copy with the hill shade and contour lines set: a recoloured style would turn a dark shadow light.
+    func settingTerrain(hillShade: HillShadeStyle?, contours: ContourStyle?) -> MapStyle {
+        var style = self
+        style.hillShade = hillShade
+        style.contours = contours
+        return style
+    }
+}

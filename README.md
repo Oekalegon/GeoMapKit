@@ -24,7 +24,7 @@ Status: early. The design is in [docs/design/architecture.md](docs/design/archit
 | `MapLibrary` | The maps an app holds: files in one folder (a `.gmk` copied in, a folder of blocks or a very big file linked), a selection, and opening one map or all of them as one (`openAll()`) for drawing |
 | `MapDownload` | Getting a map for an area into the library: a ready-made file from a server (`HostedMapIndex`), or built on the phone from Geofabrik region files (`GeofabrikPhoneBuilder`), with the plan, progress and cancel (`MapDownloadModel`) |
 | `MapUI` | The SwiftUI map view (`MapView`): pan, zoom, turn, the scale ruler, a tap's coordinate (`onMapTap`) and overlays drawn with every frame (`mapLiveOverlays`) for drawing on the map |
-| `Elevation` | Heights of places: the Copernicus DEM's GeoTIFF files read (`GeoTIFFElevationReader`, `CopernicusDEM`), and a small height grid per area to keep and send (`HeightGrid`) |
+| `Elevation` | Heights of places: the Copernicus DEM's GeoTIFF files read (`GeoTIFFElevationReader`, `CopernicusDEM`), and a small height grid per area to keep and send (`HeightGrid`); `HeightSource`, where a map gets its heights for hill shading and contour lines |
 | `TrackMatching` | Matching a track to the paths (`TrackMatcher` on a `LineNetwork`), and the way along paths between two places (`PathRouter`) |
 | `Tracks` | GPX files, the `Route` model (distances, projection) and activity tracks; no platform framework, so the Watch can read a route |
 | `TrackOverlays` | Draws a `Route` over the map (`RouteOverlay`); `MapView(overlays:)` takes any `MapOverlay` |

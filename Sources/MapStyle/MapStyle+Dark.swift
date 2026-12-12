@@ -17,4 +17,5 @@ extension MapStyle {
         return MapColor(hue: hsl.hue, saturation: hsl.saturation * 0.75, lightness: turned, alpha: hsl.alpha)
     }
     .settingMajorRoads(fill: 0x9E8961, casing: 0x645A4A, trunkFill: 0xA58B74, trunkCasing: 0x5A4D3F)
+    .settingTerrain(hillShade: .dark, contours: .dark)
 }

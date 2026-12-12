@@ -1,4 +1,5 @@
 import CoreGraphics
+import Elevation
 import FeatureStore
 import MapRender
 import MapStyle
@@ -16,6 +17,8 @@ struct MapFrameRenderer: Sendable {
     let styleID: Int
     /// What is drawn over the map features: routes, tracks, markers.
     var overlays: [any MapOverlay] = []
+    /// The heights for the hill shade and contour lines, and whether to draw them; `nil` for neither.
+    var terrain: MapTerrain?
 
     /// Draws a frame.
     ///
@@ -27,6 +30,10 @@ struct MapFrameRenderer: Sendable {
         let scale = min(max(scale, 1), 3)
         var scene = try MapSceneBuilder(source: source, style: style).scene(for: viewport)
         scene.overlays = overlays.flatMap { $0.items(for: viewport) }
+        if let terrain, terrain.isOn {
+            scene.terrain = TerrainBuilder.terrain(
+                for: viewport, heights: terrain.heights, style: style, hillShade: terrain.hillShade, contours: terrain.contours)
+        }
         // The credit is not part of the image: the image is larger than the view and turns, so its corner is not the view's.
         // `MapView` shows the credit itself, in the corner of the view.
         var drawn = style

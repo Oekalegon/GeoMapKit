@@ -49,11 +49,11 @@ let package = Package(
         // Style model with zoom-dependent values.
         .target(name: "MapStyle", dependencies: ["FeatureStore"]),
 
-        // Renderer protocol and the Canvas / Core Graphics backend.
-        .target(name: "MapRender", dependencies: ["GeoCore", "FeatureStore", "MapStyle"]),
+        // Renderer protocol and the Canvas / Core Graphics backend; hill shade and contour lines from Elevation's heights.
+        .target(name: "MapRender", dependencies: ["GeoCore", "FeatureStore", "MapStyle", "Elevation"]),
 
         // SwiftUI map view: cached image, pan and zoom. Builds for all four platforms.
-        .target(name: "MapUI", dependencies: ["GeoCore", "FeatureStore", "MapStyle", "MapRender"]),
+        .target(name: "MapUI", dependencies: ["GeoCore", "FeatureStore", "MapStyle", "MapRender", "Elevation"]),
 
         // Region manifest, downloads, attribution.
         .target(name: "Regions", dependencies: ["GeoCore", "FeatureStore"]),
@@ -100,8 +100,8 @@ let package = Package(
         .testTarget(name: "OSMPBFTests", dependencies: ["OSMPBF", "GeoCore", "PBFTestSupport"]),
         .testTarget(name: "FeatureStoreBuilderTests", dependencies: ["FeatureStoreBuilder", "FeatureStore", "GeoCore", "OSMPBF", "PBFTestSupport"]),
         .testTarget(name: "MapStyleTests", dependencies: ["MapStyle", "FeatureStore"]),
-        .testTarget(name: "MapRenderTests", dependencies: ["MapRender", "MapStyle", "FeatureStore", "GeoCore"]),
-        .testTarget(name: "MapUITests", dependencies: ["MapUI", "MapRender", "MapStyle", "FeatureStore", "GeoCore"]),
+        .testTarget(name: "MapRenderTests", dependencies: ["MapRender", "MapStyle", "FeatureStore", "GeoCore", "Elevation"]),
+        .testTarget(name: "MapUITests", dependencies: ["MapUI", "MapRender", "MapStyle", "FeatureStore", "GeoCore", "Elevation"]),
         .testTarget(name: "FeatureStoreTests", dependencies: ["FeatureStore", "GeoCore"]),
         .testTarget(name: "MapBuilderTests", dependencies: ["MapBuilder", "MapStyle", "FeatureStore", "FeatureStoreBuilder", "GeoCore", "OSMPBF", "Regions"]),
         .testTarget(name: "RegionsTests", dependencies: ["Regions", "GeoCore"]),

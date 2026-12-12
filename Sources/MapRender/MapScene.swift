@@ -25,6 +25,8 @@ public struct MapScene: Sendable, Equatable {
     /// The data credit of the store file (for OpenStreetMap data, the ODbL notice). A backend draws it in a corner
     /// of the map; it must not be dropped from anything derived from OSM data.
     public var attribution: String
+    /// The hill shade and contour lines, drawn on the layers the style gives them (IOS-165); `nil` for none.
+    public var terrain: SceneTerrain?
 
     /// Creates a scene from its parts.
     public init(

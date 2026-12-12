@@ -165,6 +165,37 @@ public struct HeightGrid: Sendable, Equatable {
     }
 }
 
+extension HeightGrid {
+    /// The grid with one sample in `factor` along each axis, each the mean of the samples round it, for drawing the land zoomed out:
+    /// `factor × factor` times smaller. The box stays nearly the same (the last row and column may fall a little short).
+    ///
+    /// - Parameter factor: 1 or more; 1 gives the grid itself.
+    public func reduced(by factor: Int) -> HeightGrid {
+        guard factor > 1, rows > factor, columns > factor else { return self }
+        let newRows = (rows - 1) / factor + 1, newColumns = (columns - 1) / factor + 1
+        var values = [Int16](repeating: 0, count: newRows * newColumns)
+        let half = factor / 2
+        for row in 0..<newRows {
+            let rowRange = max(0, row * factor - half)...min(rows - 1, row * factor + half)
+            for column in 0..<newColumns {
+                let columnRange = max(0, column * factor - half)...min(columns - 1, column * factor + half)
+                var sum = 0, count = 0
+                for r in rowRange {
+                    let start = r * columns
+                    for c in columnRange {
+                        sum += Int(halfMetres[start + c])
+                        count += 1
+                    }
+                }
+                values[row * newColumns + column] = Int16(sum / count)
+            }
+        }
+        return HeightGrid(
+            north: north, west: west, latitudeStep: latitudeStep * Double(factor), longitudeStep: longitudeStep * Double(factor),
+            rows: newRows, columns: newColumns, halfMetres: values)
+    }
+}
+
 /// The height grids an app holds, as one: the height at a place from the grid that covers it.
 public struct HeightGrids: Sendable {
     public let grids: [HeightGrid]

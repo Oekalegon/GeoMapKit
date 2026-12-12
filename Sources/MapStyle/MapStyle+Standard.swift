@@ -212,5 +212,42 @@ extension MapStyle {
                     // between them by the logarithm), at low zoom; by zoom 13 every place has the same size.
                     populationScale: PopulationScale(smallest: 0.5, decades: 2, strength: ZoomValue((10, 1), (13, 0)))),
                 layer: 61),
-        ])
+        ],
+        hillShade: .standard, contours: .standard)
+}
+
+extension HillShadeStyle {
+    /// The shade of ``MapStyle/standard`` and ``MapStyle/winter``: strong, like a topographic map (the athlete's choice, IOS-165),
+    /// fading in from zoom 9 and out above 16, where the 30 m heights would show as facets. Zoomed out the slopes are drawn steeper,
+    /// or a hill a few samples wide would hardly show.
+    public static let standard = HillShadeStyle(
+        shadow: MapColor(hex: 0x243040, alpha: 199.0 / 255), highlight: MapColor(hex: 0xFFFDF5, alpha: 102.0 / 255),
+        opacity: ZoomValue((9, 0), (10, 1), (16, 1), (17, 0)), exaggeration: ZoomValue((9, 4), (12, 2.5), (15, 1.8)))
+
+    /// The shade of ``MapStyle/dark``: weaker and with no highlight, so hilly land doesn't turn black.
+    public static let dark = HillShadeStyle(
+        shadow: MapColor(hex: 0x000000, alpha: 115.0 / 255), highlight: MapColor(hex: 0xFFFFFF, alpha: 20.0 / 255),
+        opacity: ZoomValue((9, 0), (10, 1), (16, 1), (17, 0)), exaggeration: ZoomValue((9, 4), (12, 2.5), (15, 1.8)))
+}
+
+extension ContourStyle {
+    /// The contour lines of ``MapStyle/standard`` and ``MapStyle/winter``: brown, every 100 m from zoom 11, 50 m from 12, 20 m from
+    /// 13.5 and 10 m from 15; every fifth line wider, with its height along it from zoom 14, giving way to every other name.
+    public static let standard = ContourStyle(
+        color: MapColor(hex: 0xA0703C, alpha: 191.0 / 255), width: ZoomValue((11, 0.4), (16, 0.7)), indexWidth: ZoomValue((11, 0.8), (16, 1.3)),
+        intervals: [
+            ContourInterval(fromZoom: 11, metres: 100), ContourInterval(fromZoom: 12, metres: 50), ContourInterval(fromZoom: 13.5, metres: 20),
+            ContourInterval(fromZoom: 15, metres: 10),
+        ],
+        label: LabelStyle(
+            size: ZoomValue((14, 9), (17, 11)), color: MapColor(hex: 0x8A5A2B), haloColor: MapColor(hex: 0xFFFFFF, alpha: 217.0 / 255),
+            haloWidth: 2, priority: -100, visibleZoom: 14...24))
+
+    /// The contour lines of ``MapStyle/dark``: the same lines in a lighter brown.
+    public static let dark = ContourStyle(
+        color: MapColor(hex: 0xB08A5E, alpha: 153.0 / 255), width: ZoomValue((11, 0.4), (16, 0.7)), indexWidth: ZoomValue((11, 0.8), (16, 1.3)),
+        intervals: ContourStyle.standard.intervals,
+        label: LabelStyle(
+            size: ZoomValue((14, 9), (17, 11)), color: MapColor(hex: 0xC9A47A), haloColor: MapColor(hex: 0x1E1E1E, alpha: 217.0 / 255),
+            haloWidth: 2, priority: -100, visibleZoom: 14...24))
 }
