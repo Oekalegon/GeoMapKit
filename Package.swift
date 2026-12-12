@@ -31,6 +31,7 @@ let package = Package(
         .library(name: "TrackStorage", targets: ["TrackStorage"]),
         .library(name: "TrackImport", targets: ["TrackImport"]),
         .library(name: "TrackHeatMap", targets: ["TrackHeatMap"]),
+        .library(name: "Elevation", targets: ["Elevation"]),
     ],
     targets: [
         // Web Mercator maths, tile coordinates, geometry.
@@ -85,10 +86,15 @@ let package = Package(
         .target(name: "TrackHeatMap", dependencies: ["GeoCore", "FeatureStore", "MapRender", "TrackMatching", "TrackStorage", "TrackOverlays"]),
         .target(name: "TrackImport", dependencies: ["GeoCore", "Tracks", "TrackMatching", "TrackStorage"]),
 
+        // Heights (question 73): the Copernicus DEM's files read, and the small height grid kept with a map block. Builds for
+        // all four platforms.
+        .target(name: "Elevation", dependencies: ["GeoCore"]),
+
         // Builds small PBF files for tests (test-only; no product).
         .target(name: "PBFTestSupport", path: "Tests/PBFTestSupport"),
 
         .testTarget(name: "GeoCoreTests", dependencies: ["GeoCore"]),
+        .testTarget(name: "ElevationTests", dependencies: ["Elevation", "GeoCore"]),
         .testTarget(name: "MapLibraryTests", dependencies: ["MapLibrary", "FeatureStore", "GeoCore"]),
         .testTarget(name: "MapDownloadTests", dependencies: ["MapDownload", "MapLibrary", "FeatureStore", "Regions", "GeoCore"]),
         .testTarget(name: "OSMPBFTests", dependencies: ["OSMPBF", "GeoCore", "PBFTestSupport"]),
