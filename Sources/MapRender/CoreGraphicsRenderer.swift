@@ -10,8 +10,9 @@ import MapStyle
 /// first, as ``pngData(for:style:scale:)`` does). The renderer keeps no state: it only turns the scene's steps into
 /// path, fill and stroke calls, so it is cheap to create and safe to share.
 ///
-/// Order within a scene: background, the coarse underlay if there is one (painted out where the detail is), then every step (casings before fills, so crossing outlines join), then the
-/// overlays, then the labels on top.
+/// Order within a scene: background, the coarse underlay if there is one (painted out where the detail is), then every step (casings before fills, so crossing outlines join), with the
+/// hill shade and contour lines of ``MapScene/terrain`` before the first step on their layers, then the overlays, then the labels on
+/// top (the heights of the index contour lines among them, of the lowest priority).
 public struct CoreGraphicsRenderer: MapRenderer {
     /// Creates a renderer.
     public init() {}
