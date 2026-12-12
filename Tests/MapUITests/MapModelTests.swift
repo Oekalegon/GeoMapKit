@@ -1,4 +1,5 @@
 import CoreGraphics
+import Elevation
 import FeatureStore
 import Foundation
 import GeoCore
@@ -138,6 +139,31 @@ struct MapModelTests {
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let index = (point.y * image.width + point.x) * 4
         return buffer[index] > 240 && buffer[index + 1] < 20 && buffer[index + 2] < 20
+    }
+
+    @Test func newTerrainDrawsAgainAndTheSameValueDoesNot() async throws {
+        let (store, centre) = try file()
+        let model = MapModel(file: store, style: .standard)
+        let view = MapViewport(center: centre, zoom: 14, width: 200, height: 100)
+        model.request(viewport: view, scale: 1, interacting: false)
+        let first = try await waitForFrame(model)
+        let terrain = MapTerrain(heights: HeightGrids([]))
+        model.update(terrain: terrain)
+        #expect(model.terrain == terrain)
+        #expect(model.frame?.styleID == first.styleID, "the old frame stays on screen until the new one is drawn")
+        model.request(viewport: view, scale: 1, interacting: false)
+        var second: MapFrame?
+        for _ in 0..<200 where second == nil {
+            if let frame = model.frame, frame.styleID != first.styleID { second = frame }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let drawn = try #require(second)
+        // The same switches and revision: nothing to draw again; a new revision or switch is new.
+        model.update(terrain: MapTerrain(heights: HeightGrids([])))
+        #expect(model.frame?.styleID == drawn.styleID)
+        #expect(MapTerrain(heights: HeightGrids([]), revision: 1) != terrain)
+        #expect(MapTerrain(heights: HeightGrids([]), contours: false) != terrain)
+        #expect(!MapTerrain(heights: HeightGrids([]), hillShade: false, contours: false).isOn)
     }
 
     @Test func aChangeOfOverlaysDrawsAgainAndTheOldFrameStaysUntilThen() async throws {

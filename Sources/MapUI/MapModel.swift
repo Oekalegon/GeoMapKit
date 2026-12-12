@@ -37,7 +37,8 @@ final class MapModel {
     /// Replaces the store or the style, dropping the cached frame if it no longer matches.
     func update(source: any CellSource, style: MapStyle) {
         generation += 1
-        renderer = MapFrameRenderer(source: source, style: style, styleID: generation, overlays: renderer.overlays)
+        renderer = MapFrameRenderer(
+            source: source, style: style, styleID: generation, overlays: renderer.overlays, terrain: renderer.terrain)
         frame = nil
     }
 
@@ -50,8 +51,21 @@ final class MapModel {
     /// hidden), but it is stale: it is never kept as the answer to a request, so the next `request` draws again.
     func update(overlays: [any MapOverlay]) {
         generation += 1
-        renderer = MapFrameRenderer(source: renderer.source, style: renderer.style, styleID: generation, overlays: overlays)
+        renderer = MapFrameRenderer(
+            source: renderer.source, style: renderer.style, styleID: generation, overlays: overlays, terrain: renderer.terrain)
     }
+
+    /// Replaces the heights for the hill shade and contour lines, or their switches. As with overlays, the frame on screen stays until
+    /// the new one is drawn, but it is stale. The same value again changes nothing.
+    func update(terrain: MapTerrain?) {
+        guard terrain != renderer.terrain else { return }
+        generation += 1
+        renderer = MapFrameRenderer(
+            source: renderer.source, style: renderer.style, styleID: generation, overlays: renderer.overlays, terrain: terrain)
+    }
+
+    /// The heights and switches the frames are drawn with.
+    var terrain: MapTerrain? { renderer.terrain }
 
     /// The ids of the overlays that are drawn.
     var overlayIDs: [UUID] { renderer.overlays.map(\.overlayID) }

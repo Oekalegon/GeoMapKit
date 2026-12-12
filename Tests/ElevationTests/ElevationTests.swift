@@ -230,4 +230,24 @@ struct ElevationTests {
         #expect(both.height(at: Coordinate(latitude: 0.5, longitude: 1.5)) == 20)
         #expect(both.height(at: Coordinate(latitude: 5, longitude: 5)) == nil)
     }
+
+    @Test("A reduced grid has the mean heights round every fourth sample and nearly the same box; HeightGrids gives the grids in a box")
+    func reduced() throws {
+        let raster = ElevationRaster(
+            north: 61, west: 10, latitudeStep: 0.01, longitudeStep: 0.01, rows: 41, columns: 41,
+            heights: (0..<(41 * 41)).map { Float($0 % 41) })
+        let grid = HeightGrid.make(box: BoundingBox(south: 60.6, west: 10, north: 61, east: 10.4), rasters: [raster])
+        let small = grid.reduced(by: 4)
+        #expect(small.rows == (grid.rows - 1) / 4 + 1 && small.columns == (grid.columns - 1) / 4 + 1)
+        #expect(small.latitudeStep == grid.latitudeStep * 4)
+        #expect(abs(small.box.north - grid.box.north) < 1e-9 && abs(small.box.south - grid.box.south) <= grid.latitudeStep * 4)
+        let place = Coordinate(latitude: 60.8, longitude: 10.2)
+        #expect(abs((small.height(at: place) ?? 0) - (grid.height(at: place) ?? 0)) < 0.6)
+        #expect(grid.reduced(by: 1) == grid)
+
+        let grids = HeightGrids([grid])
+        #expect(grids.grids(covering: BoundingBox(south: 60.7, west: 10.1, north: 60.8, east: 10.2), reduction: 1) == [grid])
+        #expect(grids.grids(covering: BoundingBox(south: 60.7, west: 10.1, north: 60.8, east: 10.2), reduction: 4) == [small])
+        #expect(grids.grids(covering: BoundingBox(south: 50, west: 10, north: 51, east: 11), reduction: 1).isEmpty)
+    }
 }

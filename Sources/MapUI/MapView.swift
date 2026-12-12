@@ -23,7 +23,8 @@ import SwiftUI
 /// they are for what changes rarely; a change of the list of overlay ids draws a new image, and the old one stays on screen until then.
 /// What changes while the user works on it, such as a line being drawn, goes in the live overlays instead (`View.mapLiveOverlays(_:)`),
 /// drawn over the image with every frame. A tap or click can be given its coordinate with `View.onMapTap(perform:)`, for drawing
-/// on the map (IOS-161).
+/// on the map (IOS-161). The land can be shaded and contour lines drawn from heights, as the style says, with `View.mapTerrain(_:)`
+/// (IOS-165); they are part of the cached image.
 ///
 /// The data credit is drawn over the map, in the corner of the view, as the style's `attribution` setting says.
 ///
@@ -52,6 +53,7 @@ public struct MapView: View {
     @Environment(\.mapScaleRuler) private var scaleRuler
     @Environment(\.mapTapAction) private var tapAction
     @Environment(\.mapLiveOverlays) private var liveOverlays
+    @Environment(\.mapTerrain) private var terrain
     #if !os(watchOS)
     /// When a ruler that shows after moving is on screen; it follows the changes of the map (see ``ScaleRulerVisibility``).
     @State private var ruler = ScaleRulerPresenter()
@@ -202,7 +204,14 @@ public struct MapView: View {
                 model.update(overlays: overlays)
                 model.request(viewport: viewport, scale: displayScale, interacting: false)
             }
-            .task { model.request(viewport: viewport, scale: displayScale, interacting: false) }
+            .onChange(of: terrain) { _, new in
+                model.update(terrain: new)
+                model.request(viewport: viewport, scale: displayScale, interacting: false)
+            }
+            .task {
+                model.update(terrain: terrain)
+                model.request(viewport: viewport, scale: displayScale, interacting: false)
+            }
         }
     }
 

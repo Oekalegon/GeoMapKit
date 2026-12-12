@@ -110,3 +110,20 @@ enum LabelCandidates {
         return candidates
     }
 }
+
+extension LabelCandidates {
+    /// The heights written along the index contour lines (IOS-165), as names along lines: they have the lowest priority of the style,
+    /// so they give way to every other name.
+    static func contourLabels(of scene: MapScene, style: MapStyle) -> [LineLabelCandidate] {
+        let zoom = scene.viewport.zoom
+        guard let terrain = scene.terrain, let label = style.contours?.label, label.visibleZoom.contains(zoom) else { return [] }
+        let fontSize = label.size.value(atZoom: zoom)
+        return terrain.contours.enumerated().compactMap { number, contour in
+            guard contour.isIndex else { return nil }
+            // Negative numbers: no OSM object has one, so a height never takes the place of a name.
+            return LineLabelCandidate(
+                objectID: -1 - Int64(number), text: String(Int(contour.height.rounded())), points: contour.points, fontSize: fontSize,
+                style: label)
+        }
+    }
+}

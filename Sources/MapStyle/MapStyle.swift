@@ -26,17 +26,23 @@ public struct MapStyle: Sendable, Equatable {
     public var attribution: AttributionDisplay
     /// How many labels are shown and how closely they may sit together. See ``LabelSettings``.
     public var labels: LabelSettings
+    /// How the shape of the land is shaded, where the map has heights (IOS-165); `nil` for none.
+    public var hillShade: HillShadeStyle?
+    /// How contour lines are drawn, where the map has heights (IOS-165); `nil` for none.
+    public var contours: ContourStyle?
 
     /// Creates a style.
     public init(
         name: String, background: MapColor, classes: [FeatureClass: ClassStyle], attribution: AttributionDisplay = .full,
-        labels: LabelSettings = LabelSettings()
+        labels: LabelSettings = LabelSettings(), hillShade: HillShadeStyle? = nil, contours: ContourStyle? = nil
     ) {
         self.name = name
         self.background = background
         self.classes = classes
         self.attribution = attribution
         self.labels = labels
+        self.hillShade = hillShade
+        self.contours = contours
     }
 
     /// The style of a class, or `nil` if the class is hidden in this style.

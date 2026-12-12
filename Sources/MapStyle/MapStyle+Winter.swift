@@ -22,4 +22,5 @@ extension MapStyle {
         return MapColor(hue: hsl.hue, saturation: isWater ? saturation : hsl.saturation * 0.6, lightness: hsl.lightness, alpha: hsl.alpha)
     }
     .settingMajorRoads(fill: 0xC6C0B6, casing: 0x7C756A, trunkFill: 0xB1A79F, trunkCasing: 0x6C635A)
+    .settingTerrain(hillShade: .standard, contours: .standard)
 }

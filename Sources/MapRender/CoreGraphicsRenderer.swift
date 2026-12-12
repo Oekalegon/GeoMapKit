@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import CoreText
 import FeatureStore
@@ -9,8 +10,9 @@ import MapStyle
 /// first, as ``pngData(for:style:scale:)`` does). The renderer keeps no state: it only turns the scene's steps into
 /// path, fill and stroke calls, so it is cheap to create and safe to share.
 ///
-/// Order within a scene: background, the coarse underlay if there is one (painted out where the detail is), then every step (casings before fills, so crossing outlines join), then the
-/// overlays, then the labels on top.
+/// Order within a scene: background, the coarse underlay if there is one (painted out where the detail is), then every step (casings before fills, so crossing outlines join), with the
+/// hill shade and contour lines of ``MapScene/terrain`` before the first step on their layers, then the overlays, then the labels on
+/// top (the heights of the index contour lines among them, of the lowest priority).
 public struct CoreGraphicsRenderer: MapRenderer {
     /// Creates a renderer.
     public init() {}
@@ -35,15 +37,32 @@ public struct CoreGraphicsRenderer: MapRenderer {
             for ring in scene.covered { addClosed(ring, to: context) }
             context.fillPath()
         }
-        drawSteps(scene.steps, viewport: viewport, style: style, in: context)
+        drawSteps(scene.steps, viewport: viewport, style: style, terrain: scene.terrain, in: context)
         drawOverlays(scene.overlays, in: context)
         drawLabels(scene, style: style, in: context)
         drawAttribution(scene, display: style.attribution, in: context)
     }
 
-    private func drawSteps(_ steps: [SceneStep], viewport: MapViewport, style: MapStyle, in context: CGContext) {
+    private func drawSteps(
+        _ steps: [SceneStep], viewport: MapViewport, style: MapStyle, terrain: SceneTerrain? = nil, in context: CGContext
+    ) {
         let zoom = viewport.zoom
+        // The hill shade and the contour lines go in before the first step on their layer, the shade first.
+        var terrainParts: [(layer: Int, draw: () -> Void)] = []
+        if let terrain {
+            if let shade = terrain.shade, let shadeStyle = style.hillShade {
+                terrainParts.append((shadeStyle.layer, { drawShade(shade, in: context) }))
+            }
+            if !terrain.contours.isEmpty, let contourStyle = style.contours {
+                terrainParts.append((contourStyle.layer, { drawContours(terrain.contours, style: contourStyle, zoom: zoom, in: context) }))
+            }
+            terrainParts = terrainParts.enumerated().sorted { ($0.element.layer, $0.offset) < ($1.element.layer, $1.offset) }.map(\.element)
+        }
         for sceneStep in steps {
+            while let next = terrainParts.first, Self.layer(of: sceneStep.step, style: style) >= next.layer {
+                next.draw()
+                terrainParts.removeFirst()
+            }
             guard let classStyle = style.style(for: sceneStep.step) else { continue }
             switch sceneStep.step.part {
             case .casing:
@@ -73,6 +92,67 @@ public struct CoreGraphicsRenderer: MapRenderer {
                 drawBody(sceneStep, classStyle: classStyle, viewport: viewport, in: context)
             }
         }
+        for part in terrainParts { part.draw() }
+    }
+
+    /// The layer a step is drawn on, as ``MapStyle/drawSteps(atZoom:)`` sorted it.
+    static func layer(of step: DrawStep, style: MapStyle) -> Int {
+        guard let classStyle = style.style(for: step) else { return .min }
+        let base = step.part == .casing ? (classStyle.casingLayer ?? classStyle.layer) : classStyle.layer
+        switch step.structure {
+        case .ground: return base
+        case .bridge: return MapStyle.bridgeLayerOffset + base
+        case .tunnel: return MapStyle.tunnelLayer
+        }
+    }
+
+    // MARK: Terrain
+
+    /// Draws the hill shade, its pixels stretched over the view and smoothed between them.
+    private func drawShade(_ shade: SceneShade, in context: CGContext) {
+        guard let provider = CGDataProvider(data: Data(shade.pixels) as CFData),
+            let image = CGImage(
+                width: shade.columns, height: shade.rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: shade.columns * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return }
+        let rect = CGRect(
+            x: shade.origin.x - shade.spacing / 2, y: shade.origin.y - shade.spacing / 2, width: Double(shade.columns) * shade.spacing,
+            height: Double(shade.rows) * shade.spacing)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.interpolationQuality = .high
+        // The context is y-down; an image is drawn y-up, so turn it over round its own rectangle.
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+    }
+
+    /// Strokes the contour lines, the index lines wider, each kind in one path.
+    private func drawContours(_ contours: [SceneContour], style: ContourStyle, zoom: Double, in context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        let colour = style.color
+        let translucent = colour.alpha < 1
+        if translucent {
+            context.setAlpha(colour.alpha)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        context.setStrokeColor(MapColor(red: colour.red, green: colour.green, blue: colour.blue).cgColor)
+        for isIndex in [false, true] {
+            let width = (isIndex ? style.indexWidth : style.width).value(atZoom: zoom)
+            guard width > 0 else { continue }
+            context.setLineWidth(width)
+            context.beginPath()
+            for contour in contours where contour.isIndex == isIndex && contour.points.count >= 2 {
+                context.move(to: CGPoint(x: contour.points[0].x, y: contour.points[0].y))
+                for point in contour.points.dropFirst() { context.addLine(to: CGPoint(x: point.x, y: point.y)) }
+            }
+            context.strokePath()
+        }
+        if translucent { context.endTransparencyLayer() }
     }
 
     // MARK: Overlays
@@ -377,7 +457,8 @@ public struct CoreGraphicsRenderer: MapRenderer {
         var coarse = scene
         coarse.steps = scene.underlay
         let labels = LabelPlacer.place(
-            LabelCandidates.collect(from: scene, style: style), lines: LabelCandidates.collectLines(from: scene, style: style),
+            LabelCandidates.collect(from: scene, style: style),
+            lines: LabelCandidates.collectLines(from: scene, style: style) + LabelCandidates.contourLabels(of: scene, style: style),
             under: LabelCandidates.collect(from: coarse, style: style),
             viewWidth: scene.viewport.width, viewHeight: scene.viewport.height,
             padding: style.labels.padding, maximumCount: style.labels.maximumCount,
